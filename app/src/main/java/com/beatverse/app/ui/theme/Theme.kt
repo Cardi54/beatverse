@@ -21,20 +21,13 @@ val TextPrimary = Color(0xFFF5F7FF)
 val TextSecondary = Color(0xFF9BA3C2)
 
 data class BeatVersePalette(
-    val primary: Color = NeonPurple,
-    val secondary: Color = NeonBlue,
-    val accent: Color = NeonCyan,
-    val warm: Color = NeonOrange
+    val primary: Color = NeonPurple, val secondary: Color = NeonBlue,
+    val accent: Color = NeonCyan, val warm: Color = NeonOrange
 )
 
 val LocalBeatVersePalette = staticCompositionLocalOf { BeatVersePalette() }
 
-private val BeatVerseShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp)
-)
-
+private val BeatVerseShapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp))
 private val BeatVerseTypography = Typography(
     headlineLarge = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
     headlineMedium = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),
@@ -45,17 +38,21 @@ private val BeatVerseTypography = Typography(
 )
 
 @Composable
-fun BeatVerseTheme(activeTheme: UnlockableTheme? = null, content: @Composable () -> Unit) {
+fun BeatVerseTheme(
+    activeTheme: UnlockableTheme? = null,
+    lang: AppLang = AppLang.TR,
+    content: @Composable () -> Unit
+) {
     val palette = if (activeTheme != null) {
         BeatVersePalette(Color(activeTheme.primaryHex), Color(activeTheme.secondaryHex), Color(activeTheme.accentHex), NeonOrange)
     } else BeatVersePalette()
-
     val colorScheme = darkColorScheme(
         primary = palette.primary, secondary = palette.secondary, tertiary = palette.accent,
         background = BgDeep, surface = BgSurface, surfaceVariant = BgCard,
         onBackground = TextPrimary, onSurface = TextPrimary, onSurfaceVariant = TextSecondary
     )
-    CompositionLocalProvider(LocalBeatVersePalette provides palette) {
+    val strings = if (lang == AppLang.EN) EnStrings else TrStrings
+    CompositionLocalProvider(LocalBeatVersePalette provides palette, LocalStrings provides strings) {
         MaterialTheme(colorScheme = colorScheme, shapes = BeatVerseShapes, typography = BeatVerseTypography, content = content)
     }
 }

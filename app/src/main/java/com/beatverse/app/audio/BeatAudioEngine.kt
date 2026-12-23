@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.tanh
 
 data class AudioTelemetry(
@@ -21,6 +22,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
         @Volatile var buffer: FloatArray? = null
         @Volatile var position: Int = 0
         @Volatile var gain: Float = 1f
+        @Volatile var pan: Float = 0f
         @Volatile var isBass: Boolean = false
         @Volatile var echoSend: Float = 0f
         @Volatile var active: Boolean = false
@@ -30,7 +32,8 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     private val buffers = ConcurrentHashMap<String, FloatArray>()
     private val voices = Array(32) { VoiceSlot() }
     private val voiceLock = Any()
-    private val delayBuffer = FloatArray(26460)
+    private val delayBufferL = FloatArray(26460)
+    private val delayBufferR = FloatArray(26460)
     private var delayWritePos = 0
 
     @Volatile private var running = true
@@ -59,10 +62,10 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     }
 
     private fun buildAudioTrack(): AudioTrack {
-        val baseMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(2048)
+        val baseMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
         val builder = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
             .setBufferSizeInBytes(if (lowLatencyMode) baseMin else baseMin * 2)
             .setTransferMode(AudioTrack.MODE_STREAM)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -73,17 +76,15 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
 
     private fun startAudioThread() {
         audioTrack = buildAudioTrack()
-        renderThread = thread(start = true, name = "BeatVerseAudio", priority = Thread.MAX_PRIORITY) {
+        renderThread = thread(start = true, name = "BeatVerseStereoAudio", priority = Thread.MAX_PRIORITY) {
             val chunkSize = 512
-            val mixFloat = FloatArray(chunkSize)
-            val pcmOut = ShortArray(chunkSize)
+            val pcmOut = ShortArray(chunkSize * 2)
             var tick = 0
             while (running) {
                 if (restartRequested) { restartRequested = false; audioTrack?.run { stop(); release() }; audioTrack = buildAudioTrack() }
-                mixFloat.fill(0f)
                 val baseStep = (sampleRate * 60.0) / (bpm.coerceIn(50, 200) * 4.0)
-                val delaySamples = (baseStep * 3.0).toInt().coerceIn(3000, delayBuffer.size - 1)
-                var bassSum = 0f; var highSum = 0f
+                val delaySamples = (baseStep * 3.0).toInt().coerceIn(3000, delayBufferL.size - 1)
+                var bassSum = 0f; var highSum = 0f; var peak = 0f
 
                 for (i in 0 until chunkSize) {
                     if (isPlaying) {
@@ -101,7 +102,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                             } else currentStep = next
                         }
                     }
-                    var drySum = 0f; var wetSend = 0f
+                    var dryL = 0f; var dryR = 0f; var wetL = 0f; var wetR = 0f
                     synchronized(voiceLock) {
                         for (v in voices) {
                             if (!v.active) continue
@@ -109,24 +110,32 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                             val pos = v.position
                             if (pos < buf.size) {
                                 val s = buf[pos] * v.gain
-                                drySum += s; wetSend += s * v.echoSend
+                                val gL = (1f - v.pan).coerceIn(0.2f, 1.4f) * 0.72f
+                                val gR = (1f + v.pan).coerceIn(0.2f, 1.4f) * 0.72f
+                                dryL += s * gL; dryR += s * gR
+                                wetL += s * gL * v.echoSend; wetR += s * gR * v.echoSend
                                 if (v.isBass) bassSum += abs(s) else highSum += abs(s)
                                 v.position = pos + 1
                             } else v.active = false
                         }
                     }
-                    val readPos = (delayWritePos - delaySamples + delayBuffer.size) % delayBuffer.size
-                    val delayed = delayBuffer[readPos]
-                    delayBuffer[delayWritePos] = (wetSend + delayed * 0.38f).coerceIn(-1f, 1f)
-                    delayWritePos = (delayWritePos + 1) % delayBuffer.size
-                    mixFloat[i] = tanh((drySum + delayed * echoMix).toDouble()).toFloat()
-                    pcmOut[i] = (mixFloat[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
+                    val readPos = (delayWritePos - delaySamples + delayBufferL.size) % delayBufferL.size
+                    val delL = delayBufferL[readPos]
+                    val delR = delayBufferR[readPos]
+                    // Ping-pong çapraz stereo geri besleme
+                    delayBufferL[delayWritePos] = (wetL + delR * 0.36f).coerceIn(-1f, 1f)
+                    delayBufferR[delayWritePos] = (wetR + delL * 0.36f).coerceIn(-1f, 1f)
+                    delayWritePos = (delayWritePos + 1) % delayBufferL.size
+
+                    val outL = tanh((dryL + delL * echoMix).toDouble()).toFloat()
+                    val outR = tanh((dryR + delR * echoMix).toDouble()).toFloat()
+                    peak = max(peak, max(abs(outL), abs(outR)))
+                    pcmOut[i * 2] = (outL * 32767f).toInt().coerceIn(-32768, 32767).toShort()
+                    pcmOut[i * 2 + 1] = (outR * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                 }
-                audioTrack?.write(pcmOut, 0, chunkSize)
+                audioTrack?.write(pcmOut, 0, chunkSize * 2)
                 tick++
                 if (tick % 2 == 0) {
-                    var peak = 0f
-                    for (s in mixFloat) { val a = abs(s); if (a > peak) peak = a }
                     _telemetry.value = AudioTelemetry(isPlaying, currentStep, activePatternIndex, peak.coerceIn(0f, 1f),
                         (bassSum / chunkSize * 2.5f).coerceIn(0f, 1f), (highSum / chunkSize * 3.0f).coerceIn(0f, 1f))
                 }
@@ -144,19 +153,28 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     fun triggerOneShot(patchId: String, volume: Float = 0.9f) {
         val buf = buffers[patchId] ?: return
         val isBass = patchId.contains("kick") || patchId.contains("bass")
+        val pan = when {
+            isBass || patchId.contains("snare") -> 0f
+            patchId.contains("clap") -> -0.25f
+            patchId.contains("hh") -> 0.35f
+            patchId.contains("synth") -> -0.30f
+            patchId.contains("pluck") -> 0.30f
+            else -> -0.15f
+        }
         val echoSend = when { isBass || patchId.contains("hh") -> 0f; patchId.contains("snare") || patchId.contains("clap") -> 0.35f; else -> 0.85f }
         synchronized(voiceLock) {
             val target = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.position } ?: voices[0]
-            target.buffer = buf; target.position = 0; target.gain = volume; target.isBass = isBass; target.echoSend = echoSend; target.active = true
+            target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan; target.isBass = isBass; target.echoSend = echoSend; target.active = true
         }
     }
 
     fun triggerScalePad(padIndex: Int, volume: Float = 0.85f) {
         val key = "scale_${currentRootHz.toInt()}_$padIndex"
         val buf = buffers[key] ?: SoundSynthesizer.generateScaleNoteBuffer(currentRootHz, padIndex).also { buffers[key] = it }
+        val pan = if (padIndex < 4) -0.18f else 0.24f
         synchronized(voiceLock) {
             val target = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.position } ?: voices[0]
-            target.buffer = buf; target.position = 0; target.gain = volume; target.isBass = false; target.echoSend = 0.9f; target.active = true
+            target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan; target.isBass = false; target.echoSend = 0.9f; target.active = true
         }
     }
 
@@ -171,7 +189,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     fun play() { isPlaying = true }
     fun pause() { isPlaying = false }
     fun stop() {
-        isPlaying = false; currentStep = 0; sampleInStep = 0L; delayBuffer.fill(0f)
+        isPlaying = false; currentStep = 0; sampleInStep = 0L; delayBufferL.fill(0f); delayBufferR.fill(0f)
         synchronized(voiceLock) { voices.forEach { it.active = false } }
         _telemetry.value = AudioTelemetry(false, 0, activePatternIndex)
     }

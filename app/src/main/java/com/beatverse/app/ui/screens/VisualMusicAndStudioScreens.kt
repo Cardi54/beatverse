@@ -30,19 +30,21 @@ import kotlin.random.Random
 fun VisualMusicScreen(
     project: BeatProject, telemetry: AudioTelemetry, loopEnabled: Boolean,
     onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit,
-    onSelectStyle: (VisualizerStyle) -> Unit, onTriggerPad: (Int) -> Unit
+    onSelectStyle: (VisualizerStyle) -> Unit, onTriggerPad: (Int) -> Unit, onBack: () -> Unit
 ) {
+    val s = LocalStrings.current
     var phaseTick by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(telemetry.isPlaying, telemetry.currentStep, telemetry.amplitude) {
         phaseTick += if (telemetry.isPlaying) 0.25f + telemetry.amplitude * 0.4f else 0.05f
     }
     val particles = remember { List(36) { Triple(Random.nextFloat(), Random.nextFloat(), 3f + Random.nextFloat() * 7f) } }
 
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TransportStrip("Visual Music • ${project.visualizerStyle.title}", project.bpm, telemetry.isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SubScreenTopBar("Visual Music", onBack)
+        TransportStrip(project.visualizerStyle.displayTitle(s.lang), project.bpm, telemetry.isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VisualizerStyle.entries.forEach { style ->
-                FilterChip(selected = project.visualizerStyle == style, onClick = { onSelectStyle(style) }, label = { Text(style.title) })
+                FilterChip(selected = project.visualizerStyle == style, onClick = { onSelectStyle(style) }, label = { Text(style.displayTitle(s.lang)) })
             }
         }
         Box(
@@ -90,7 +92,7 @@ fun VisualMusicScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(0 to "Kick", 1 to "Snare", 4 to "Bass", 6 to "Melodi").forEach { (idx, label) ->
+            listOf(0 to "Kick", 1 to "Snare", 4 to "Bass", 6 to if (s.lang == AppLang.EN) "Melody" else "Melodi").forEach { (idx, label) ->
                 Button(onClick = { onTriggerPad(idx) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = BgCard)) {
                     Text(label, color = NeonCyan, fontWeight = FontWeight.Bold)
                 }
@@ -100,43 +102,47 @@ fun VisualMusicScreen(
 }
 
 @Composable
-fun CreativeStudioScreen(project: BeatProject, onUpdateCover: (String, CoverDesign) -> Unit, onSaveProject: (String) -> Unit) {
+fun CreativeStudioScreen(project: BeatProject, onUpdateCover: (String, CoverDesign) -> Unit, onSaveProject: (String) -> Unit, onBack: () -> Unit) {
+    val s = LocalStrings.current
     var titleInput by remember(project.id) { mutableStateOf(project.name) }
     var collectionInput by remember(project.id) { mutableStateOf(project.cover.collection) }
     var styleIdx by remember(project.id) { mutableIntStateOf(project.cover.styleIndex) }
     var paletteIdx by remember(project.id) { mutableIntStateOf(project.cover.paletteIndex) }
     var emblemIdx by remember(project.id) { mutableIntStateOf(project.cover.emblemIndex) }
-    val previewCover = CoverDesign(titleInput.ifBlank { project.name }, collectionInput.ifBlank { "Koleksiyon" }, styleIdx, paletteIdx, emblemIdx)
+    val previewCover = CoverDesign(titleInput.ifBlank { project.name }, collectionInput.ifBlank { "Collection" }, styleIdx, paletteIdx, emblemIdx)
+    val paletteNames = if (s.lang == AppLang.EN) listOf("Purple", "Orange", "Cyan", "Pink") else listOf("Mor", "Turuncu", "Turkuaz", "Pembe")
+    val styleNames = if (s.lang == AppLang.EN) listOf("Rings", "Rays", "Cube") else listOf("Halkalar", "Işınlar", "Küp")
+    val emblemNames = if (s.lang == AppLang.EN) listOf("Wave", "Vinyl", "Bolt", "Star") else listOf("Dalga", "Plak", "Şimşek", "Yıldız")
 
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Creative Studio", style = MaterialTheme.typography.headlineMedium)
-        Text("Parçana albüm kapağı tasarla, koleksiyon adı ver ve kimliğini oluştur.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SubScreenTopBar(s.studioTitle, onBack)
+        Text(s.studioDesc, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CoverArtCanvas(previewCover, Modifier.size(180.dp))
+                CoverArtCanvas(previewCover, Modifier.size(170.dp))
                 Spacer(Modifier.height(8.dp))
                 Text(previewCover.title, style = MaterialTheme.typography.titleLarge)
                 Text("${previewCover.collection} • ${project.genre.title}", style = MaterialTheme.typography.labelMedium, color = NeonCyan)
             }
         }
-        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text("Parça İsmi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(value = collectionInput, onValueChange = { collectionInput = it }, label = { Text("Koleksiyon / Albüm Adı") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text(s.trackTitleHint) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = collectionInput, onValueChange = { collectionInput = it }, label = { Text(s.collectionHint) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         NeonCard {
-            Text("Renk Paleti", style = MaterialTheme.typography.titleMedium)
+            Text(s.paletteLabel, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Mor", "Turuncu", "Turkuaz", "Pembe").forEachIndexed { idx, l -> FilterChip(selected = paletteIdx == idx, onClick = { paletteIdx = idx }, label = { Text(l) }) }
+                paletteNames.forEachIndexed { idx, l -> FilterChip(selected = paletteIdx == idx, onClick = { paletteIdx = idx }, label = { Text(l) }) }
             }
-            Text("Geometrik Desen", style = MaterialTheme.typography.titleMedium)
+            Text(s.patternLabel, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Halkalar", "Işınlar", "Küp").forEachIndexed { idx, l -> FilterChip(selected = styleIdx == idx, onClick = { styleIdx = idx }, label = { Text(l) }) }
+                styleNames.forEachIndexed { idx, l -> FilterChip(selected = styleIdx == idx, onClick = { styleIdx = idx }, label = { Text(l) }) }
             }
-            Text("Kapak Simgesi", style = MaterialTheme.typography.titleMedium)
+            Text(s.emblemLabel, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Dalga", "Plak", "Şimşek", "Yıldız").forEachIndexed { idx, l -> FilterChip(selected = emblemIdx == idx, onClick = { emblemIdx = idx }, label = { Text(l) }) }
+                emblemNames.forEachIndexed { idx, l -> FilterChip(selected = emblemIdx == idx, onClick = { emblemIdx = idx }, label = { Text(l) }) }
             }
         }
         Button(onClick = { onUpdateCover(titleInput, previewCover); onSaveProject(titleInput) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Rounded.CheckCircle, null); Spacer(Modifier.width(8.dp)); Text("Kapağı Uygula ve Kaydet", fontWeight = FontWeight.Bold)
+            Icon(Icons.Rounded.CheckCircle, null); Spacer(Modifier.width(8.dp)); Text(s.applySaveCover, fontWeight = FontWeight.Bold)
         }
     }
 }

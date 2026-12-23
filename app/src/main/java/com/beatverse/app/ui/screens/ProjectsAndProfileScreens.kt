@@ -16,8 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.data.local.UserProfileState
 import com.beatverse.app.domain.model.BeatProject
-import com.beatverse.app.ui.components.CoverArtCanvas
-import com.beatverse.app.ui.components.NeonCard
+import com.beatverse.app.ui.components.*
 import com.beatverse.app.ui.theme.*
 
 @Composable
@@ -28,20 +27,21 @@ fun MyProjectsScreen(
     onShareCard: (BeatProject) -> Unit, onSaveActiveProject: () -> Unit
 ) {
     val palette = LocalBeatVersePalette.current
+    val s = LocalStrings.current
     Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text("Projelerim", style = MaterialTheme.typography.headlineMedium)
-                Text("${projects.size} kayıtlı çalışma", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text(s.projectsTitle, style = MaterialTheme.typography.headlineMedium)
+                Text("${projects.size} ${s.savedCountSuffix}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             FilledTonalButton(onClick = onSaveActiveProject) {
-                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Aktifi Kaydet")
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(s.saveActiveBtn)
             }
         }
         if (projects.isEmpty()) {
             NeonCard(Modifier.fillMaxWidth()) {
-                Text("Henüz kayıtlı projen yok.", style = MaterialTheme.typography.titleMedium)
-                Text("Beat Maker'da ritim oluşturup kaydettiğinde burada görünecek.", color = TextSecondary)
+                Text(s.noProjectsTitle, style = MaterialTheme.typography.titleMedium)
+                Text(s.noProjectsSub, color = TextSecondary)
             }
         } else {
             Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -57,11 +57,11 @@ fun MyProjectsScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { onEditProject(proj) }) { Text("Düzenle") }
-                            TextButton(onClick = { onDuplicateProject(proj) }) { Text("Çoğalt") }
+                            TextButton(onClick = { onEditProject(proj) }) { Text(s.editBtn) }
+                            TextButton(onClick = { onDuplicateProject(proj) }) { Text(s.duplicateBtn) }
                             TextButton(onClick = { onExportWav(proj) }) { Text("WAV", color = palette.accent) }
-                            TextButton(onClick = { onShareCard(proj) }) { Text("Kart", color = NeonOrange) }
-                            IconButton(onClick = { onDeleteProject(proj) }) { Icon(Icons.Rounded.DeleteOutline, "Sil", tint = NeonOrange) }
+                            TextButton(onClick = { onShareCard(proj) }) { Text(s.cardBtn, color = NeonOrange) }
+                            IconButton(onClick = { onDeleteProject(proj) }) { Icon(Icons.Rounded.DeleteOutline, "Delete", tint = NeonOrange) }
                         }
                     }
                 }
@@ -71,27 +71,34 @@ fun MyProjectsScreen(
 }
 
 @Composable
-fun ProfileSettingsScreen(profile: UserProfileState, onSelectTheme: (String) -> Unit, onSaveSettings: (String, Boolean, Boolean) -> Unit) {
+fun ProfileSettingsScreen(
+    profile: UserProfileState,
+    onSelectTheme: (String) -> Unit,
+    onSaveSettings: (String, Boolean, Boolean, AppLang) -> Unit,
+    onBack: () -> Unit
+) {
     val palette = LocalBeatVersePalette.current
+    val s = LocalStrings.current
     var nameInput by remember(profile.producerName) { mutableStateOf(profile.producerName) }
     var lowLatency by remember(profile.lowLatencyAudio) { mutableStateOf(profile.lowLatencyAudio) }
     var haptic by remember(profile.hapticFeedback) { mutableStateOf(profile.hapticFeedback) }
+    var selectedLang by remember(profile.appLang) { mutableStateOf(profile.appLang) }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Profil ve Oyunlaştırma", style = MaterialTheme.typography.headlineMedium)
+        SubScreenTopBar(s.profileTitle, onBack)
         NeonCard(glowColor = palette.primary) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text(profile.producerName, style = MaterialTheme.typography.titleLarge)
-                    Text("Seviye ${profile.level} Prodüktör • Toplam ${profile.xp} XP", color = palette.accent, style = MaterialTheme.typography.labelMedium)
+                    Text("${s.level} ${profile.level} ${s.producerLabel} • ${s.totalXp} ${profile.xp} XP", color = palette.accent, style = MaterialTheme.typography.labelMedium)
                 }
                 Icon(Icons.Rounded.MilitaryTech, null, tint = NeonOrange, modifier = Modifier.size(36.dp))
             }
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(progress = { profile.xpInCurrentLevel / 200f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), color = palette.accent, trackColor = BgDeep)
-            Text("Sonraki seviye için ${200 - profile.xpInCurrentLevel} XP", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            Text("${s.nextLevelXp} ${200 - profile.xpInCurrentLevel} XP", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
         }
-        Text("Günlük Müzik Görevleri", style = MaterialTheme.typography.titleLarge)
+        Text(s.dailyQuestsTitle, style = MaterialTheme.typography.titleLarge)
         profile.quests.forEach { q ->
             NeonCard(glowColor = if (q.completed) palette.accent else NeonOrange) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -100,13 +107,13 @@ fun ProfileSettingsScreen(profile: UserProfileState, onSelectTheme: (String) -> 
                         Text(q.description, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(if (q.completed) "TAMAM" else "+${q.xpReward} XP", color = if (q.completed) palette.accent else NeonOrange, fontWeight = FontWeight.Bold)
+                        Text(if (q.completed) s.doneTag else "+${q.xpReward} XP", color = if (q.completed) palette.accent else NeonOrange, fontWeight = FontWeight.Bold)
                         Text("${q.progress}/${q.targetCount}", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
         }
-        Text("Başarı Rozetleri", style = MaterialTheme.typography.titleLarge)
+        Text(s.badgesTitle, style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             profile.badges.forEach { badge ->
                 Box(
@@ -123,7 +130,7 @@ fun ProfileSettingsScreen(profile: UserProfileState, onSelectTheme: (String) -> 
                 }
             }
         }
-        Text("Görsel Temalar", style = MaterialTheme.typography.titleLarge)
+        Text(s.themesTitle, style = MaterialTheme.typography.titleLarge)
         PresetLibrary.unlockableThemes.forEach { theme ->
             val unlocked = profile.level >= theme.requiredLevel; val selected = profile.selectedThemeId == theme.id
             NeonCard(glowColor = Color(theme.primaryHex), onClick = { if (unlocked) onSelectTheme(theme.id) }) {
@@ -133,28 +140,39 @@ fun ProfileSettingsScreen(profile: UserProfileState, onSelectTheme: (String) -> 
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(theme.name, style = MaterialTheme.typography.titleMedium)
-                            Text(if (unlocked) "Kullanıma açık" else "Seviye ${theme.requiredLevel} ile açılır", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            Text(if (unlocked) s.themeOpen else "${s.themeUnlockPrefix} ${theme.requiredLevel}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                         }
                     }
                     if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = palette.accent) else if (!unlocked) Icon(Icons.Rounded.Lock, null, tint = TextSecondary)
                 }
             }
         }
-        Text("Stüdyo Ayarları", style = MaterialTheme.typography.titleLarge)
+        Text(s.settingsTitle, style = MaterialTheme.typography.titleLarge)
         NeonCard {
-            OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("Prodüktör Adı") }, modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Düşük Gecikmeli Ses Motoru"); Switch(checked = lowLatency, onCheckedChange = { lowLatency = it })
+            OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text(s.producerNameHint) }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            Text(s.languageLabel, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLang.entries.forEach { lang ->
+                    FilterChip(
+                        selected = selectedLang == lang,
+                        onClick = { selectedLang = lang; onSaveSettings(nameInput, lowLatency, haptic, lang) },
+                        label = { Text(lang.label) }
+                    )
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Pad Dokunma Titreşimi"); Switch(checked = haptic, onCheckedChange = { haptic = it })
+                Text(s.lowLatencyLabel); Switch(checked = lowLatency, onCheckedChange = { lowLatency = it })
             }
-            Button(onClick = { onSaveSettings(nameInput, lowLatency, haptic) }, modifier = Modifier.fillMaxWidth()) { Text("Ayarları Kaydet") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(s.hapticLabel); Switch(checked = haptic, onCheckedChange = { haptic = it })
+            }
+            Button(onClick = { onSaveSettings(nameInput, lowLatency, haptic, selectedLang) }, modifier = Modifier.fillMaxWidth()) { Text(s.saveSettingsBtn) }
         }
         NeonCard(glowColor = palette.accent) {
-            Text("Telif Hakkı ve Kullanım Lisansı (CC0)", style = MaterialTheme.typography.titleMedium, color = palette.accent)
+            Text(s.licenseTitle, style = MaterialTheme.typography.titleMedium, color = palette.accent)
             Spacer(Modifier.height(4.dp))
-            Text("BEATVERSE içindeki tüm sesler matematiksel DSP sentezi ile sıfırdan üretilir. Ürettiğiniz ve WAV olarak dışa aktardığınız tüm müziklerin ticari ve kişisel hakları %100 size aittir.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Text(s.licenseBody, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
     }
 }

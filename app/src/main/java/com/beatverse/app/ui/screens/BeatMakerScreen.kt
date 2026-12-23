@@ -20,16 +20,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatverse.app.audio.AudioTelemetry
-import com.beatverse.app.audio.SoundSynthesizer
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.domain.model.BeatProject
 import com.beatverse.app.ui.components.TransportStrip
 import com.beatverse.app.ui.theme.*
 import kotlinx.coroutines.delay
 
-private enum class BeatMakerTab(val title: String) {
-    PAD_4X4("4x4 Pad"), MATRIX_8X8("8x8 Matris"), PIANO_CHORDS("Piyano & Akor")
-}
+private enum class BeatMakerTab { PAD_4X4, MATRIX_8X8, PIANO_CHORDS }
 
 @Composable
 fun BeatMakerScreen(
@@ -42,6 +39,7 @@ fun BeatMakerScreen(
     onToggleStep: (Int, Int) -> Unit, onToggleMute: (Int) -> Unit, onClearAll: () -> Unit, onSaveProject: (String) -> Unit
 ) {
     val palette = LocalBeatVersePalette.current
+    val s = LocalStrings.current
     val haptic = LocalHapticFeedback.current
     var activeTab by remember { mutableStateOf(BeatMakerTab.PAD_4X4) }
     var secondPageSteps by remember { mutableStateOf(false) }
@@ -50,6 +48,7 @@ fun BeatMakerScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var projectNameInput by remember(project.name) { mutableStateOf(project.name) }
     val padColors = listOf(NeonPurple, NeonBlue, NeonCyan, NeonOrange, Color(0xFFF15BB5), Color(0xFF00BBF9), Color(0xFFFFBE0B), Color(0xFF06D6A0))
+    val padLabels = scalePadLabels(s.lang)
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
@@ -68,18 +67,19 @@ fun BeatMakerScreen(
                     ) { Text(pat.label, fontWeight = FontWeight.Black, color = Color.White) }
                 }
             }
-            FilterChip(selected = project.songChainMode, onClick = onToggleSongChain, label = { Text("A→D Zincir") },
+            FilterChip(selected = project.songChainMode, onClick = onToggleSongChain, label = { Text(s.songChain) },
                 leadingIcon = { Icon(Icons.Rounded.AllInclusive, null, Modifier.size(16.dp)) })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BeatMakerTab.entries.forEach { tab ->
-                    FilterChip(selected = activeTab == tab, onClick = { activeTab = tab }, label = { Text(tab.title, fontSize = 11.sp) })
+                    val title = when (tab) { BeatMakerTab.PAD_4X4 -> s.tab4x4; BeatMakerTab.MATRIX_8X8 -> s.tab8x8; BeatMakerTab.PIANO_CHORDS -> s.tabPiano }
+                    FilterChip(selected = activeTab == tab, onClick = { activeTab = tab }, label = { Text(title, fontSize = 11.sp) })
                 }
             }
             Row {
-                IconButton(onClick = onClearAll) { Icon(Icons.Rounded.DeleteSweep, "Temizle", tint = TextSecondary) }
-                IconButton(onClick = { showSaveDialog = true }) { Icon(Icons.Rounded.Save, "Kaydet", tint = palette.accent) }
+                IconButton(onClick = onClearAll) { Icon(Icons.Rounded.DeleteSweep, "Clear", tint = TextSecondary) }
+                IconButton(onClick = { showSaveDialog = true }) { Icon(Icons.Rounded.Save, "Save", tint = palette.accent) }
             }
         }
         Row(
@@ -89,27 +89,27 @@ fun BeatMakerScreen(
             Text("${project.bpm} BPM", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.width(66.dp))
             Slider(value = project.bpm.toFloat(), onValueChange = { onBpmChange(it.toInt()) }, valueRange = 60f..180f, modifier = Modifier.weight(1f),
                 colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.primary))
-            IconButton(onClick = onToggleOverdub) { Icon(Icons.Rounded.FiberManualRecord, "Kayıt", tint = if (overdubRecord) Color.Red else TextSecondary) }
-            IconButton(onClick = { showMixer = !showMixer }) { Icon(Icons.Rounded.Tune, "Mikser", tint = if (showMixer) palette.accent else TextSecondary) }
+            IconButton(onClick = onToggleOverdub) { Icon(Icons.Rounded.FiberManualRecord, "Rec", tint = if (overdubRecord) Color.Red else TextSecondary) }
+            IconButton(onClick = { showMixer = !showMixer }) { Icon(Icons.Rounded.Tune, "Mix", tint = if (showMixer) palette.accent else TextSecondary) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onTapTempo, modifier = Modifier.weight(1f)) { Text("Tap Tempo") }
+            OutlinedButton(onClick = onTapTempo, modifier = Modifier.weight(1f)) { Text(s.tapTempo) }
             FilledTonalButton(onClick = onGenerateGroove, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("İlham Ver")
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(s.inspireMe)
             }
         }
         if (showMixer) {
             Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BgCard).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Groove Swing: %${project.swingPercent}", style = MaterialTheme.typography.labelMedium)
+                Text("${s.swingLabel}: %${project.swingPercent}", style = MaterialTheme.typography.labelMedium)
                 Slider(value = project.swingPercent.toFloat(), onValueChange = { onSwingChange(it.toInt()) }, valueRange = 0f..45f)
-                Text("Melodik Yankı (Echo): %${(project.echoMix * 100).toInt()}", style = MaterialTheme.typography.labelMedium)
+                Text("${s.echoLabel}: %${(project.echoMix * 100).toInt()}", style = MaterialTheme.typography.labelMedium)
                 Slider(value = project.echoMix, onValueChange = onEchoChange, valueRange = 0f..0.6f)
                 HorizontalDivider(color = TextSecondary.copy(alpha = 0.2f))
                 project.tracks.forEachIndexed { idx, track ->
                     val patch = PresetLibrary.findPatch(track.patchId)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.width(96.dp).clickable { onCycleTrackPatch(idx) }) {
-                            Text(track.role.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = palette.accent)
+                            Text(track.role.displayLabel(s.lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = palette.accent)
                             Text(patch.name, fontSize = 10.sp, color = TextSecondary, maxLines = 1)
                         }
                         Slider(value = track.volume, onValueChange = { onTrackVolumeChange(idx, it) }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
@@ -148,13 +148,13 @@ fun BeatMakerScreen(
                         }
                     }
                 }
-                Text("16-Adım Ritim Sıralayıcı (${project.activePattern.label})", style = MaterialTheme.typography.titleMedium)
+                Text("${s.sequencerTitle} (${project.activePattern.label})", style = MaterialTheme.typography.titleMedium)
                 project.tracks.forEachIndexed { tIdx, track ->
                     val col = padColors[tIdx % padColors.size]
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(track.role.label, style = MaterialTheme.typography.labelMedium, color = if (track.muted) TextSecondary else col)
-                            Text(if (track.muted) "SESSİZ" else "AKTİF", fontSize = 11.sp, color = if (track.muted) NeonOrange else palette.accent, modifier = Modifier.clickable { onToggleMute(tIdx) })
+                            Text(track.role.displayLabel(s.lang), style = MaterialTheme.typography.labelMedium, color = if (track.muted) TextSecondary else col)
+                            Text(if (track.muted) s.mutedTag else s.activeTag, fontSize = 11.sp, color = if (track.muted) NeonOrange else palette.accent, modifier = Modifier.clickable { onToggleMute(tIdx) })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
                             track.steps.forEachIndexed { sIdx, active ->
@@ -170,7 +170,7 @@ fun BeatMakerScreen(
             }
             BeatMakerTab.MATRIX_8X8 -> {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("8x8 Canlı Beat Matrisi", style = MaterialTheme.typography.titleMedium)
+                    Text(s.matrixTitle, style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = !secondPageSteps, onClick = { secondPageSteps = false }, label = { Text("1-8") })
                         FilterChip(selected = secondPageSteps, onClick = { secondPageSteps = true }, label = { Text("9-16") })
@@ -194,7 +194,7 @@ fun BeatMakerScreen(
                 }
             }
             BeatMakerTab.PIANO_CHORDS -> {
-                Text("${project.genre.title} Uyumlu Akor & Melodi Pad'leri", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                Text("${project.genre.title} • ${s.pianoSub}", style = MaterialTheme.typography.labelMedium, color = palette.accent)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (r in 0 until 3) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -212,15 +212,15 @@ fun BeatMakerScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (idx < 4) "AKOR" else "NOTA", fontSize = 10.sp, color = col, fontWeight = FontWeight.Bold)
-                                        Text(SoundSynthesizer.scalePadLabels[idx], fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(if (idx < 4) s.chordTag else s.noteTag, fontSize = 10.sp, color = col, fontWeight = FontWeight.Bold)
+                                        Text(padLabels[idx], fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Text("16-Adım Melodi Şeridi (Seçili: ${SoundSynthesizer.scalePadLabels[selectedScalePad]})", style = MaterialTheme.typography.titleMedium)
+                Text("${s.melodyStrip} (${s.selectedTag}: ${padLabels[selectedScalePad]})", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
                     project.activePattern.melodySteps.forEachIndexed { sIdx, v ->
                         val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
@@ -230,9 +230,7 @@ fun BeatMakerScreen(
                                 .border(if (isCur) 2.dp else 0.5.dp, if (isCur) Color.White else palette.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                                 .clickable { onToggleMelodyStep(sIdx, selectedScalePad) },
                             contentAlignment = Alignment.Center
-                        ) {
-                            if (v >= 0) Text(if (v < 4) "A${v + 1}" else "${v - 3}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BgDeep)
-                        }
+                        ) { if (v >= 0) Text(if (v < 4) "C${v + 1}" else "${v - 3}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BgDeep) }
                     }
                 }
             }
@@ -240,10 +238,10 @@ fun BeatMakerScreen(
     }
     if (showSaveDialog) {
         AlertDialog(
-            onDismissRequest = { showSaveDialog = false }, title = { Text("Projeyi Kaydet") },
-            text = { OutlinedTextField(value = projectNameInput, onValueChange = { projectNameInput = it }, label = { Text("Parça Adı") }, singleLine = true) },
-            confirmButton = { Button(onClick = { onSaveProject(projectNameInput); showSaveDialog = false }) { Text("Kaydet") } },
-            dismissButton = { TextButton(onClick = { showSaveDialog = false }) { Text("İptal") } }
+            onDismissRequest = { showSaveDialog = false }, title = { Text(s.saveProjectTitle) },
+            text = { OutlinedTextField(value = projectNameInput, onValueChange = { projectNameInput = it }, label = { Text(s.trackNameHint) }, singleLine = true) },
+            confirmButton = { Button(onClick = { onSaveProject(projectNameInput); showSaveDialog = false }) { Text(s.saveBtn) } },
+            dismissButton = { TextButton(onClick = { showSaveDialog = false }) { Text(s.cancelBtn) } }
         )
     }
 }

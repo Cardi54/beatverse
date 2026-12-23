@@ -38,20 +38,40 @@ class MainActivity : ComponentActivity() {
             val currentRoute = backStack?.destination?.route
             val snackbarHostState = remember { SnackbarHostState() }
             LaunchedEffect(statusMsg) { statusMsg?.let { snackbarHostState.showSnackbar(it); vm.clearMessage() } }
-            BeatVerseTheme(activeTheme = activeTheme) {
+
+            fun navigateClean(target: Screen) {
+                if (target == Screen.HOME) {
+                    navController.popBackStack(Screen.HOME.route, inclusive = false)
+                } else {
+                    navController.navigate(target.route) {
+                        popUpTo(Screen.HOME.route) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            val showBottomBar = currentRoute != null && currentRoute != Screen.SPLASH.route && currentRoute != Screen.LANGUAGE.route
+            BeatVerseTheme(activeTheme = activeTheme, lang = profile.appLang) {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
-                    bottomBar = {
-                        if (currentRoute != null && currentRoute != Screen.SPLASH.route) {
-                            BeatVerseBottomBar(currentRoute) { target ->
-                                navController.navigate(target.route) { popUpTo(Screen.HOME.route) { saveState = true }; launchSingleTop = true; restoreState = true }
-                            }
-                        }
-                    }
+                    bottomBar = { if (showBottomBar) BeatVerseBottomBar(currentRoute, ::navigateClean) }
                 ) { innerPadding ->
                     NavHost(navController = navController, startDestination = Screen.SPLASH.route, modifier = Modifier.padding(innerPadding)) {
-                        composable(Screen.SPLASH.route) { SplashScreen { navController.navigate(Screen.HOME.route) { popUpTo(Screen.SPLASH.route) { inclusive = true } } } }
-                        composable(Screen.HOME.route) { HomeScreen(profile, savedProjects, { navController.navigate(it.route) }, vm::loadGenreTemplate, vm::loadProject) }
+                        composable(Screen.SPLASH.route) {
+                            SplashScreen {
+                                val next = if (profile.langSelected) Screen.HOME.route else Screen.LANGUAGE.route
+                                navController.navigate(next) { popUpTo(Screen.SPLASH.route) { inclusive = true } }
+                            }
+                        }
+                        composable(Screen.LANGUAGE.route) {
+                            LanguageSelectScreen { lang ->
+                                vm.chooseInitialLanguage(lang)
+                                navController.navigate(Screen.HOME.route) { popUpTo(Screen.LANGUAGE.route) { inclusive = true } }
+                            }
+                        }
+                        composable(Screen.HOME.route) {
+                            HomeScreen(profile, savedProjects, ::navigateClean, vm::loadGenreTemplate, vm::loadProject)
+                        }
                         composable(Screen.BEAT_MAKER.route) {
                             BeatMakerScreen(
                                 project, telemetry, loopEnabled, overdub, profile.hapticFeedback,
@@ -67,12 +87,25 @@ class MainActivity : ComponentActivity() {
                                 vm::toggleTrackMute, vm::clearAllSteps, { vm.saveCurrentProject(it) }
                             )
                         }
-                        composable(Screen.PLAYGROUND.route) { MusicPlaygroundScreen(project, telemetry, loopEnabled, pgPresets, vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::applyPlaygroundPreset, vm::togglePlaygroundLayerMute, { vm.saveCurrentProject(it) }) }
-                        composable(Screen.LIBRARY.route) { MusicLibraryScreen(vm::previewPatch, vm::assignPatchToProject, { vm.loadGenreTemplate(it); navController.navigate(Screen.BEAT_MAKER.route) }) }
-                        composable(Screen.VISUAL_MUSIC.route) { VisualMusicScreen(project, telemetry, loopEnabled, vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::setVisualizerStyle, { vm.triggerPad(it) }) }
-                        composable(Screen.CREATIVE_STUDIO.route) { CreativeStudioScreen(project, vm::updateCoverDesign, { vm.saveCurrentProject(it) }) }
-                        composable(Screen.MY_PROJECTS.route) { MyProjectsScreen(savedProjects, { vm.loadProject(it); navController.navigate(Screen.BEAT_MAKER.route) }, vm::duplicateProject, vm::deleteProject, { vm.exportProjectToWav(it, true) }, vm::shareProjectCard, { vm.saveCurrentProject() }) }
-                        composable(Screen.PROFILE.route) { ProfileSettingsScreen(profile, vm::selectTheme, vm::updateProfileSettings) }
+                        composable(Screen.PLAYGROUND.route) {
+                            MusicPlaygroundScreen(project, telemetry, loopEnabled, pgPresets, vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::applyPlaygroundPreset, vm::togglePlaygroundLayerMute, { vm.saveCurrentProject(it) })
+                        }
+                        composable(Screen.LIBRARY.route) {
+                            MusicLibraryScreen(vm::previewPatch, vm::assignPatchToProject, { vm.loadGenreTemplate(it); navigateClean(Screen.BEAT_MAKER) })
+                        }
+                        composable(Screen.VISUAL_MUSIC.route) {
+                            VisualMusicScreen(project, telemetry, loopEnabled, vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::setVisualizerStyle, { vm.triggerPad(it) }, { navController.popBackStack() })
+                        }
+                        composable(Screen.CREATIVE_STUDIO.route) {
+                            CreativeStudioScreen(project, vm::updateCoverDesign, { vm.saveCurrentProject(it) }, { navController.popBackStack() })
+                        }
+                        composable(Screen.MY_PROJECTS.route) {
+                            MyProjectsScreen(savedProjects, { vm.loadProject(it); navigateClean(Screen.BEAT_MAKER) },
+                                vm::duplicateProject, vm::deleteProject, { vm.exportProjectToWav(it, true) }, vm::shareProjectCard, { vm.saveCurrentProject() })
+                        }
+                        composable(Screen.PROFILE.route) {
+                            ProfileSettingsScreen(profile, vm::selectTheme, vm::updateProfileSettings, { navController.popBackStack() })
+                        }
                     }
                 }
             }

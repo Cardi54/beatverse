@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.*
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.domain.model.*
+import com.beatverse.app.ui.theme.AppLang
 import kotlinx.coroutines.flow.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,61 +43,39 @@ object ProjectMapper {
         tracks.forEach { t ->
             put(JSONObject().apply {
                 put("role", t.role.name); put("patchId", t.patchId)
-                put("volume", t.volume.toDouble()); put("muted", t.muted)
-                put("steps", JSONArray(t.steps))
+                put("volume", t.volume.toDouble()); put("muted", t.muted); put("steps", JSONArray(t.steps))
             })
         }
     }
-
     private fun deserializeTracks(arr: JSONArray): List<TrackState> = (0 until arr.length()).map { idx ->
         val o = arr.getJSONObject(idx)
         val stepsArr = o.getJSONArray("steps")
         val steps = (0 until stepsArr.length()).map { stepsArr.getBoolean(it) }
-        TrackState(
-            role = InstrumentRole.valueOf(o.getString("role")),
-            patchId = o.getString("patchId"),
-            steps = if (steps.size == 16) steps else List(16) { false },
-            volume = o.optDouble("volume", 0.85).toFloat(),
-            muted = o.optBoolean("muted", false)
-        )
+        TrackState(InstrumentRole.valueOf(o.getString("role")), o.getString("patchId"),
+            if (steps.size == 16) steps else List(16) { false }, o.optDouble("volume", 0.85).toFloat(), o.optBoolean("muted", false))
     }
-
     fun toEntity(p: BeatProject): ProjectEntity {
         val patternsArr = JSONArray().apply {
             p.patterns.forEach { pat ->
-                put(JSONObject().apply {
-                    put("label", pat.label)
-                    put("tracks", serializeTracks(pat.tracks))
-                    put("melodySteps", JSONArray(pat.melodySteps))
-                })
+                put(JSONObject().apply { put("label", pat.label); put("tracks", serializeTracks(pat.tracks)); put("melodySteps", JSONArray(pat.melodySteps)) })
             }
         }
-        val rootObj = JSONObject().apply {
-            put("patterns", patternsArr)
-            put("activePatternIndex", p.activePatternIndex)
-            put("songChainMode", p.songChainMode)
-        }
+        val rootObj = JSONObject().apply { put("patterns", patternsArr); put("activePatternIndex", p.activePatternIndex); put("songChainMode", p.songChainMode) }
         val metaObj = JSONObject().apply {
-            put("title", p.cover.title); put("collection", p.cover.collection)
-            put("styleIndex", p.cover.styleIndex); put("paletteIndex", p.cover.paletteIndex)
-            put("emblemIndex", p.cover.emblemIndex); put("swingPercent", p.swingPercent)
-            put("echoMix", p.echoMix.toDouble())
+            put("title", p.cover.title); put("collection", p.cover.collection); put("styleIndex", p.cover.styleIndex)
+            put("paletteIndex", p.cover.paletteIndex); put("emblemIndex", p.cover.emblemIndex)
+            put("swingPercent", p.swingPercent); put("echoMix", p.echoMix.toDouble())
         }
         return ProjectEntity(p.id, p.name, p.genre.name, p.bpm, rootObj.toString(), metaObj.toString(), p.visualizerStyle.ordinal, System.currentTimeMillis())
     }
-
     fun toDomain(e: ProjectEntity): BeatProject {
         val genre = runCatching { MusicGenre.valueOf(e.genreName) }.getOrDefault(MusicGenre.LO_FI)
         val trimmed = e.tracksJson.trim()
-        val patterns: List<BeatPattern>
-        var activeIdx = 0
-        var chainMode = false
+        val patterns: List<BeatPattern>; var activeIdx = 0; var chainMode = false
         if (trimmed.startsWith("{")) {
-            val root = JSONObject(trimmed)
-            val pArr = root.getJSONArray("patterns")
+            val root = JSONObject(trimmed); val pArr = root.getJSONArray("patterns")
             patterns = (0 until pArr.length()).map { i ->
-                val pObj = pArr.getJSONObject(i)
-                val mArr = pObj.optJSONArray("melodySteps")
+                val pObj = pArr.getJSONObject(i); val mArr = pObj.optJSONArray("melodySteps")
                 val melody = if (mArr != null && mArr.length() == 16) (0 until 16).map { mArr.getInt(it) } else List(16) { -1 }
                 BeatPattern(pObj.optString("label", "A"), deserializeTracks(pObj.getJSONArray("tracks")), melody)
             }
@@ -107,15 +86,11 @@ object ProjectMapper {
             patterns = listOf("A", "B", "C", "D").map { BeatPattern(it, legacy) }
         }
         val cObj = JSONObject(e.coverJson)
-        val cover = CoverDesign(
-            cObj.optString("title", e.name), cObj.optString("collection", genre.title),
-            cObj.optInt("styleIndex", 0), cObj.optInt("paletteIndex", 0), cObj.optInt("emblemIndex", 0)
-        )
+        val cover = CoverDesign(cObj.optString("title", e.name), cObj.optString("collection", genre.title),
+            cObj.optInt("styleIndex", 0), cObj.optInt("paletteIndex", 0), cObj.optInt("emblemIndex", 0))
         val viz = VisualizerStyle.entries.getOrElse(e.visualizerIndex) { VisualizerStyle.NEON_WAVES }
-        return BeatProject(
-            e.id, e.name, genre, e.bpm, patterns, activeIdx, chainMode, cover, viz,
-            cObj.optInt("swingPercent", 12), cObj.optDouble("echoMix", 0.22).toFloat(), e.updatedAt
-        )
+        return BeatProject(e.id, e.name, genre, e.bpm, patterns, activeIdx, chainMode, cover, viz,
+            cObj.optInt("swingPercent", 12), cObj.optDouble("echoMix", 0.22).toFloat(), e.updatedAt)
     }
 }
 
@@ -123,16 +98,27 @@ data class UserProfileState(
     val producerName: String = "Beat Üreticisi", val xp: Int = 0, val level: Int = 1,
     val selectedThemeId: String = "cyber_neon", val lowLatencyAudio: Boolean = true,
     val hapticFeedback: Boolean = true, val beatsCreatedCount: Int = 0, val exportsCount: Int = 0,
-    val lofi90Done: Boolean = false, val genresExplored: Set<String> = setOf("LO_FI")
+    val lofi90Done: Boolean = false, val genresExplored: Set<String> = setOf("LO_FI"),
+    val appLang: AppLang = AppLang.TR, val langSelected: Boolean = false
 ) {
     val xpInCurrentLevel: Int get() = xp % 200
-    val quests: List<DailyQuest> get() = listOf(
+    val quests: List<DailyQuest> get() = if (appLang == AppLang.EN) listOf(
+        DailyQuest("q_lofi90", "Lo-Fi Master", "Create & save a 90 BPM Lo-Fi beat.", 80, 1, if (lofi90Done) 1 else 0, lofi90Done),
+        DailyQuest("q_builder", "Beat Architect", "Save a total of 3 beat projects.", 100, 3, beatsCreatedCount.coerceAtMost(3), beatsCreatedCount >= 3),
+        DailyQuest("q_explorer", "Genre Explorer", "Explore at least 3 music genres.", 75, 3, genresExplored.size.coerceAtMost(3), genresExplored.size >= 3),
+        DailyQuest("q_exporter", "Stage Ready", "Export a track as WAV.", 90, 1, exportsCount.coerceAtMost(1), exportsCount >= 1)
+    ) else listOf(
         DailyQuest("q_lofi90", "Lo-Fi Ustası", "90 BPM hızında bir Lo-Fi beat oluştur ve kaydet.", 80, 1, if (lofi90Done) 1 else 0, lofi90Done),
         DailyQuest("q_builder", "Ritim Mimarı", "Toplam 3 beat projesi kaydet.", 100, 3, beatsCreatedCount.coerceAtMost(3), beatsCreatedCount >= 3),
         DailyQuest("q_explorer", "Tür Kaşifi", "En az 3 farklı müzik türünü keşfet.", 75, 3, genresExplored.size.coerceAtMost(3), genresExplored.size >= 3),
         DailyQuest("q_exporter", "Sahneye Hazır", "Bir parça WAV olarak dışa aktar.", 90, 1, exportsCount.coerceAtMost(1), exportsCount >= 1)
     )
-    val badges: List<AchievementBadge> get() = listOf(
+    val badges: List<AchievementBadge> get() = if (appLang == AppLang.EN) listOf(
+        AchievementBadge("b_first", "First Spark", "Saved your first beat", beatsCreatedCount >= 1),
+        AchievementBadge("b_lofi", "Chill Nomad", "Completed 90 BPM Lo-Fi quest", lofi90Done),
+        AchievementBadge("b_explorer", "Versatile", "Tried 5 different genres", genresExplored.size >= 5),
+        AchievementBadge("b_pro", "Studio Chief", "Reached Level 3", level >= 3)
+    ) else listOf(
         AchievementBadge("b_first", "İlk Kıvılcım", "İlk beat projeni kaydettin", beatsCreatedCount >= 1),
         AchievementBadge("b_lofi", "Chill Gezgin", "90 BPM Lo-Fi görevini tamamladın", lofi90Done),
         AchievementBadge("b_explorer", "Çok Yönlü", "5 farklı müzik tarzı denedin", genresExplored.size >= 5),
@@ -185,8 +171,20 @@ class BeatVerseRepository(context: Context) {
         if (_profile.value.level >= theme.requiredLevel) updateProfile { it.copy(selectedThemeId = themeId) }
     }
 
-    fun updateSettings(name: String, lowLatency: Boolean, haptic: Boolean) {
-        updateProfile { it.copy(producerName = name.ifBlank { "Beat Üreticisi" }, lowLatencyAudio = lowLatency, hapticFeedback = haptic) }
+    fun setLanguage(lang: AppLang) {
+        updateProfile {
+            val defaultName = if (it.producerName == "Beat Üreticisi" && lang == AppLang.EN) "Beat Producer"
+            else if (it.producerName == "Beat Producer" && lang == AppLang.TR) "Beat Üreticisi"
+            else it.producerName
+            it.copy(appLang = lang, langSelected = true, producerName = defaultName)
+        }
+    }
+
+    fun updateSettings(name: String, lowLatency: Boolean, haptic: Boolean, lang: AppLang) {
+        updateProfile {
+            it.copy(producerName = name.ifBlank { if (lang == AppLang.EN) "Beat Producer" else "Beat Üreticisi" },
+                lowLatencyAudio = lowLatency, hapticFeedback = haptic, appLang = lang, langSelected = true)
+        }
     }
 
     private fun updateProfile(transform: (UserProfileState) -> UserProfileState) {
@@ -196,13 +194,20 @@ class BeatVerseRepository(context: Context) {
             .putString("theme", u.selectedThemeId).putBoolean("low_latency", u.lowLatencyAudio)
             .putBoolean("haptic", u.hapticFeedback).putInt("beats_count", u.beatsCreatedCount)
             .putInt("exports_count", u.exportsCount).putBoolean("lofi90", u.lofi90Done)
-            .putStringSet("genres", u.genresExplored).apply()
+            .putStringSet("genres", u.genresExplored).putString("app_lang", u.appLang.code)
+            .putBoolean("lang_selected", u.langSelected).apply()
     }
 
-    private fun loadProfile() = UserProfileState(
-        prefs.getString("name", "Beat Üreticisi") ?: "Beat Üreticisi", prefs.getInt("xp", 0), prefs.getInt("level", 1),
-        prefs.getString("theme", "cyber_neon") ?: "cyber_neon", prefs.getBoolean("low_latency", true),
-        prefs.getBoolean("haptic", true), prefs.getInt("beats_count", 0), prefs.getInt("exports_count", 0),
-        prefs.getBoolean("lofi90", false), prefs.getStringSet("genres", setOf("LO_FI")) ?: setOf("LO_FI")
-    )
+    private fun loadProfile(): UserProfileState {
+        val langCode = prefs.getString("app_lang", "tr") ?: "tr"
+        val lang = if (langCode == "en") AppLang.EN else AppLang.TR
+        return UserProfileState(
+            prefs.getString("name", if (lang == AppLang.EN) "Beat Producer" else "Beat Üreticisi") ?: "Beat Üreticisi",
+            prefs.getInt("xp", 0), prefs.getInt("level", 1),
+            prefs.getString("theme", "cyber_neon") ?: "cyber_neon", prefs.getBoolean("low_latency", true),
+            prefs.getBoolean("haptic", true), prefs.getInt("beats_count", 0), prefs.getInt("exports_count", 0),
+            prefs.getBoolean("lofi90", false), prefs.getStringSet("genres", setOf("LO_FI")) ?: setOf("LO_FI"),
+            lang, prefs.getBoolean("lang_selected", false)
+        )
+    }
 }
