@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.data.local.UserProfileState
 import com.beatverse.app.domain.model.BeatProject
@@ -25,14 +26,14 @@ import com.beatverse.app.ui.theme.*
 
 @Composable
 fun MyProjectsScreen(
-    projects: List<BeatProject>,
+    projects: List<BeatProject>, videoProgress: Float?,
     onEditProject: (BeatProject) -> Unit, onDuplicateProject: (BeatProject) -> Unit,
     onDeleteProject: (BeatProject) -> Unit, onExportWav: (BeatProject) -> Unit,
-    onShareCard: (BeatProject) -> Unit, onSaveActiveProject: () -> Unit
+    onExportVideo: (BeatProject) -> Unit, onShareCard: (BeatProject) -> Unit, onSaveActiveProject: () -> Unit
 ) {
     val palette = LocalBeatVersePalette.current
     val s = LocalStrings.current
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text(s.projectsTitle, style = MaterialTheme.typography.headlineMedium)
@@ -41,6 +42,9 @@ fun MyProjectsScreen(
             FilledTonalButton(onClick = onSaveActiveProject) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(s.saveActiveBtn)
             }
+        }
+        if (videoProgress != null) {
+            LinearProgressIndicator(progress = { videoProgress }, modifier = Modifier.fillMaxWidth(), color = NeonOrange)
         }
         if (projects.isEmpty()) {
             NeonCard(Modifier.fillMaxWidth()) {
@@ -58,14 +62,15 @@ fun MyProjectsScreen(
                                 Text(proj.name, style = MaterialTheme.typography.titleMedium)
                                 Text("${proj.genre.title} • ${proj.bpm} BPM • ${proj.cover.collection}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                             }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { onEditProject(proj) }) { Text(s.editBtn) }
-                            TextButton(onClick = { onDuplicateProject(proj) }) { Text(s.duplicateBtn) }
-                            TextButton(onClick = { onExportWav(proj) }) { Text("WAV", color = palette.accent) }
-                            TextButton(onClick = { onShareCard(proj) }) { Text(s.cardBtn, color = NeonOrange) }
                             IconButton(onClick = { onDeleteProject(proj) }) { Icon(Icons.Rounded.DeleteOutline, "Del", tint = NeonOrange) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { onEditProject(proj) }) { Text(s.editBtn, fontSize = 12.sp) }
+                            TextButton(onClick = { onDuplicateProject(proj) }) { Text(s.duplicateBtn, fontSize = 12.sp) }
+                            TextButton(onClick = { onExportWav(proj) }) { Text("WAV", color = palette.accent, fontSize = 12.sp) }
+                            TextButton(onClick = { onShareCard(proj) }) { Text(s.cardBtn, color = palette.secondary, fontSize = 12.sp) }
+                            TextButton(onClick = { onExportVideo(proj) }, enabled = videoProgress == null) { Text(s.videoBtn, color = NeonOrange, fontSize = 12.sp) }
                         }
                     }
                 }
@@ -115,12 +120,9 @@ fun ProfileSettingsScreen(profile: UserProfileState, onBack: () -> Unit, onSelec
         Text(s.badgesTitle, style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             profile.badges.forEach { badge ->
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                        .background(if (badge.unlocked) palette.primary.copy(alpha = 0.25f) else BgCard)
-                        .border(1.dp, if (badge.unlocked) palette.accent else TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(14.dp)).padding(10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                    .background(if (badge.unlocked) palette.primary.copy(alpha = 0.25f) else BgCard)
+                    .border(1.dp, if (badge.unlocked) palette.accent else TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(14.dp)).padding(10.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(if (badge.unlocked) Icons.Rounded.Verified else Icons.Rounded.Lock, null, tint = if (badge.unlocked) palette.accent else TextSecondary)
                         Spacer(Modifier.height(4.dp))
@@ -153,11 +155,7 @@ fun ProfileSettingsScreen(profile: UserProfileState, onBack: () -> Unit, onSelec
             Text(s.languageLabel, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppLang.entries.forEach { lang ->
-                    FilterChip(
-                        selected = selectedLang == lang,
-                        onClick = { selectedLang = lang; onSaveSettings(nameInput, lowLatency, haptic, lang) },
-                        label = { Text(lang.label) }
-                    )
+                    FilterChip(selected = selectedLang == lang, onClick = { selectedLang = lang; onSaveSettings(nameInput, lowLatency, haptic, lang) }, label = { Text(lang.label) })
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

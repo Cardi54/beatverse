@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,9 +29,9 @@ import kotlin.random.Random
 
 @Composable
 fun VisualMusicScreen(
-    project: BeatProject, telemetry: AudioTelemetry, loopEnabled: Boolean,
+    project: BeatProject, telemetry: AudioTelemetry, loopEnabled: Boolean, videoProgress: Float?,
     onBack: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit,
-    onSelectStyle: (VisualizerStyle) -> Unit, onTriggerPad: (Int) -> Unit
+    onSelectStyle: (VisualizerStyle) -> Unit, onTriggerPad: (Int) -> Unit, onExportVideo: () -> Unit
 ) {
     val s = LocalStrings.current
     var phaseTick by remember { mutableFloatStateOf(0f) }
@@ -40,7 +41,17 @@ fun VisualMusicScreen(
     val particles = remember { List(36) { Triple(Random.nextFloat(), Random.nextFloat(), 3f + Random.nextFloat() * 7f) } }
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SubScreenTopBar("Visual Music", onBack)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SubScreenTopBar("Visual Music", onBack) }
+            FilledTonalButton(onClick = onExportVideo, enabled = videoProgress == null) {
+                Icon(Icons.Rounded.Movie, null, Modifier.size(16.dp), tint = NeonOrange)
+                Spacer(Modifier.width(4.dp))
+                Text(if (videoProgress != null) "%${(videoProgress * 100).toInt()}" else s.videoBtn, color = NeonOrange)
+            }
+        }
+        if (videoProgress != null) {
+            LinearProgressIndicator(progress = { videoProgress }, modifier = Modifier.fillMaxWidth(), color = NeonOrange)
+        }
         TransportStrip(project.visualizerStyle.displayTitle(s.lang), project.bpm, telemetry.isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VisualizerStyle.entries.forEach { style ->

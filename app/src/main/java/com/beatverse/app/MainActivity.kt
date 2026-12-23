@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             val micReady by vm.micReady.collectAsStateWithLifecycle()
             val micPitch by vm.micPitch.collectAsStateWithLifecycle()
             val recSlot by vm.recordingMicSlot.collectAsStateWithLifecycle()
+            val videoProg by vm.videoExportProgress.collectAsStateWithLifecycle()
 
             val activeTheme = PresetLibrary.unlockableThemes.find { it.id == profile.selectedThemeId }
             val navController = rememberNavController()
@@ -116,16 +117,16 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(Screen.VISUAL_MUSIC.route) {
                             val telemetry by vm.telemetry.collectAsStateWithLifecycle()
-                            VisualMusicScreen(project, telemetry, loopEnabled, { navController.popBackStack() }, vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::setVisualizerStyle, { vm.triggerPad(it) })
+                            VisualMusicScreen(project, telemetry, loopEnabled, videoProg, { navController.popBackStack() }, vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::setVisualizerStyle, { vm.triggerPad(it) }, { vm.exportProjectToVideo(project) })
                         }
                         composable(Screen.CREATIVE_STUDIO.route) {
                             CreativeStudioScreen(project, { navController.popBackStack() }, vm::updateCoverDesign, { vm.saveCurrentProject(it) })
                         }
                         composable(Screen.MY_PROJECTS.route) {
-                            MyProjectsScreen(savedProjects, {
+                            MyProjectsScreen(savedProjects, videoProg, {
                                 vm.loadProject(it)
                                 navController.navigate(Screen.BEAT_MAKER.route) { popUpTo(Screen.HOME.route) { inclusive = false }; launchSingleTop = true }
-                            }, vm::duplicateProject, vm::deleteProject, { vm.exportProjectToWav(it, true) }, vm::shareProjectCard, { vm.saveCurrentProject() })
+                            }, vm::duplicateProject, vm::deleteProject, { vm.exportProjectToWav(it, true) }, vm::exportProjectToVideo, vm::shareProjectCard, { vm.saveCurrentProject() })
                         }
                         composable(Screen.PROFILE.route) {
                             ProfileSettingsScreen(profile, { navController.popBackStack() }, vm::selectTheme, vm::updateProfileSettings)

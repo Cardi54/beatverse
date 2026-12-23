@@ -34,6 +34,8 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     val overdubRecord: StateFlow<Boolean> = _overdubRecord.asStateFlow()
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+    private val _videoExportProgress = MutableStateFlow<Float?>(null)
+    val videoExportProgress: StateFlow<Float?> = _videoExportProgress.asStateFlow()
     private val _selectedPlaygroundPresets = MutableStateFlow(
         mapOf("Davul" to "pg_drum_lofi", "Bass" to "pg_bass_sub", "Melodi" to "pg_mel_lofi", "Atmosfer" to "pg_fx_vinyl")
     )
@@ -55,8 +57,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     init {
         for (slot in 0 until 4) {
             micSampler.loadSlot(slot)?.let { raw ->
-                rawMicBuffers[slot] = raw
-                audioEngine.setCustomBuffer("mic_$slot", raw)
+                rawMicBuffers[slot] = raw; audioEngine.setCustomBuffer("mic_$slot", raw)
                 _micReady.update { it.toMutableList().apply { this[slot] = true } }
             }
         }
@@ -92,9 +93,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     fun updateDjFx(active: Boolean, x: Float, y: Float, tapeStop: Boolean) = audioEngine.setDjFx(active, x, y, tapeStop)
 
     fun toggleMicRecord(slot: Int) {
-        if (_recordingMicSlot.value == slot) {
-            micSampler.stopRecording(); return
-        }
+        if (_recordingMicSlot.value == slot) { micSampler.stopRecording(); return }
         if (_recordingMicSlot.value != null) return
         _recordingMicSlot.value = slot
         micSampler.startRecording(slot) { data ->
@@ -102,8 +101,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
                 _recordingMicSlot.value = null
                 if (data != null) {
                     rawMicBuffers[slot] = data
-                    val pitched = micSampler.resamplePitch(data, _micPitch.value[slot])
-                    audioEngine.setCustomBuffer("mic_$slot", pitched)
+                    audioEngine.setCustomBuffer("mic_$slot", micSampler.resamplePitch(data, _micPitch.value[slot]))
                     _micReady.update { it.toMutableList().apply { this[slot] = true } }
                     audioEngine.triggerOneShot("mic_$slot", 0.95f)
                     msg("Mic ${slot + 1} Pad'e atandı!", "Mic ${slot + 1} assigned to Pad!")
@@ -111,9 +109,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
     fun triggerMicPad(slot: Int) { if (_micReady.value.getOrElse(slot) { false }) audioEngine.triggerOneShot("mic_$slot", 0.95f) }
-
     fun setMicPitch(slot: Int, pitch: Float) {
         val p = pitch.coerceIn(0.6f, 1.6f)
         _micPitch.update { it.toMutableList().apply { this[slot] = p } }
@@ -121,16 +117,13 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleStep(trackIndex: Int, stepIndex: Int) {
-        _currentProject.update { proj ->
-            proj.withUpdatedActiveTracks { tracks ->
-                tracks.mapIndexed { idx, t -> if (idx != trackIndex) t else { val ns = t.steps.toMutableList(); ns[stepIndex] = !ns[stepIndex]; t.copy(steps = ns) } }
-            }
-        }; syncEngine()
+        _currentProject.update { proj -> proj.withUpdatedActiveTracks { tracks -> tracks.mapIndexed { idx, t ->
+            if (idx != trackIndex) t else { val ns = t.steps.toMutableList(); ns[stepIndex] = !ns[stepIndex]; t.copy(steps = ns) }
+        } } }; syncEngine()
     }
     fun triggerPad(trackIndex: Int, patchIdOverride: String? = null) {
         val proj = _currentProject.value; val track = proj.tracks.getOrNull(trackIndex) ?: return
-        val patchId = patchIdOverride ?: track.patchId
-        audioEngine.triggerOneShot(patchId, track.volume)
+        val patchId = patchIdOverride ?: track.patchId; audioEngine.triggerOneShot(patchId, track.volume)
         if (_overdubRecord.value && telemetry.value.isPlaying) {
             val step = telemetry.value.currentStep
             _currentProject.update { p -> p.withUpdatedActiveTracks { tracks -> tracks.mapIndexed { idx, t ->
@@ -225,6 +218,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.saveProject(project.copy(id = 0L, name = "${project.name} (Copy)", cover = project.cover.copy(title = "${project.name} (Copy)"))); msg("Proje çoğaltıldı", "Project duplicated") }
     }
     fun deleteProject(project: BeatProject) { viewModelScope.launch { repo.deleteProject(project.id); msg("Proje silindi", "Project deleted") } }
+
     fun exportProjectToWav(project: BeatProject, shareAfter: Boolean = true) {
         viewModelScope.launch {
             msg("WAV hazırlanıyor...", "Preparing WAV...")
@@ -234,6 +228,25 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { msg("Hata: ${it.localizedMessage}", "Error: ${it.localizedMessage}") }
         }
     }
+
+    fun exportProjectToVideo(project: BeatProject) {
+        if (_videoExportProgress.value != null) return
+        viewModelScope.launch {
+            _videoExportProgress.value = 0.02f
+            val result = withContext(Dispatchers.IO) {
+                VideoExporter.exportReelsMp4(getApplication(), project, profile.value.producerName, showWatermark = true) { p ->
+                    _videoExportProgress.value = p
+                }
+            }
+            _videoExportProgress.value = null
+            result.onSuccess { file ->
+                repo.recordWavExport()
+                msg("Reels MP4 hazır!", "Reels MP4 ready!")
+                shareFile(file, "video/mp4", "BEATVERSE Reels")
+            }.onFailure { msg("Video hatası: ${it.localizedMessage}", "Video error: ${it.localizedMessage}") }
+        }
+    }
+
     fun shareProjectCard(project: BeatProject) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { ShareCardExporter.exportCardPng(getApplication(), project, profile.value.producerName) }
