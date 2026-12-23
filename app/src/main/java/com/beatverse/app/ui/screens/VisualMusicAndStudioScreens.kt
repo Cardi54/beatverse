@@ -29,8 +29,8 @@ import kotlin.random.Random
 @Composable
 fun VisualMusicScreen(
     project: BeatProject, telemetry: AudioTelemetry, loopEnabled: Boolean,
-    onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit,
-    onSelectStyle: (VisualizerStyle) -> Unit, onTriggerPad: (Int) -> Unit, onBack: () -> Unit
+    onBack: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit,
+    onSelectStyle: (VisualizerStyle) -> Unit, onTriggerPad: (Int) -> Unit
 ) {
     val s = LocalStrings.current
     var phaseTick by remember { mutableFloatStateOf(0f) }
@@ -92,7 +92,7 @@ fun VisualMusicScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(0 to "Kick", 1 to "Snare", 4 to "Bass", 6 to if (s.lang == AppLang.EN) "Melody" else "Melodi").forEach { (idx, label) ->
+            listOf(0 to "Kick", 1 to "Snare", 4 to "Bass", 6 to if (s.lang == AppLang.EN) "Lead" else "Melodi").forEach { (idx, label) ->
                 Button(onClick = { onTriggerPad(idx) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = BgCard)) {
                     Text(label, color = NeonCyan, fontWeight = FontWeight.Bold)
                 }
@@ -102,7 +102,7 @@ fun VisualMusicScreen(
 }
 
 @Composable
-fun CreativeStudioScreen(project: BeatProject, onUpdateCover: (String, CoverDesign) -> Unit, onSaveProject: (String) -> Unit, onBack: () -> Unit) {
+fun CreativeStudioScreen(project: BeatProject, onBack: () -> Unit, onUpdateCover: (String, CoverDesign) -> Unit, onSaveProject: (String) -> Unit) {
     val s = LocalStrings.current
     var titleInput by remember(project.id) { mutableStateOf(project.name) }
     var collectionInput by remember(project.id) { mutableStateOf(project.cover.collection) }
@@ -110,9 +110,9 @@ fun CreativeStudioScreen(project: BeatProject, onUpdateCover: (String, CoverDesi
     var paletteIdx by remember(project.id) { mutableIntStateOf(project.cover.paletteIndex) }
     var emblemIdx by remember(project.id) { mutableIntStateOf(project.cover.emblemIndex) }
     val previewCover = CoverDesign(titleInput.ifBlank { project.name }, collectionInput.ifBlank { "Collection" }, styleIdx, paletteIdx, emblemIdx)
-    val paletteNames = if (s.lang == AppLang.EN) listOf("Purple", "Orange", "Cyan", "Pink") else listOf("Mor", "Turuncu", "Turkuaz", "Pembe")
-    val styleNames = if (s.lang == AppLang.EN) listOf("Rings", "Rays", "Cube") else listOf("Halkalar", "Işınlar", "Küp")
-    val emblemNames = if (s.lang == AppLang.EN) listOf("Wave", "Vinyl", "Bolt", "Star") else listOf("Dalga", "Plak", "Şimşek", "Yıldız")
+    val palNames = if (s.lang == AppLang.EN) listOf("Purple", "Orange", "Cyan", "Pink") else listOf("Mor", "Turuncu", "Turkuaz", "Pembe")
+    val styNames = if (s.lang == AppLang.EN) listOf("Rings", "Rays", "Cube") else listOf("Halkalar", "Işınlar", "Küp")
+    val embNames = if (s.lang == AppLang.EN) listOf("Wave", "Vinyl", "Bolt", "Star") else listOf("Dalga", "Plak", "Şimşek", "Yıldız")
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SubScreenTopBar(s.studioTitle, onBack)
@@ -129,17 +129,11 @@ fun CreativeStudioScreen(project: BeatProject, onUpdateCover: (String, CoverDesi
         OutlinedTextField(value = collectionInput, onValueChange = { collectionInput = it }, label = { Text(s.collectionHint) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         NeonCard {
             Text(s.paletteLabel, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                paletteNames.forEachIndexed { idx, l -> FilterChip(selected = paletteIdx == idx, onClick = { paletteIdx = idx }, label = { Text(l) }) }
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { palNames.forEachIndexed { i, l -> FilterChip(paletteIdx == i, { paletteIdx = i }, { Text(l) }) } }
             Text(s.patternLabel, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                styleNames.forEachIndexed { idx, l -> FilterChip(selected = styleIdx == idx, onClick = { styleIdx = idx }, label = { Text(l) }) }
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { styNames.forEachIndexed { i, l -> FilterChip(styleIdx == i, { styleIdx = i }, { Text(l) }) } }
             Text(s.emblemLabel, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                emblemNames.forEachIndexed { idx, l -> FilterChip(selected = emblemIdx == idx, onClick = { emblemIdx = idx }, label = { Text(l) }) }
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { embNames.forEachIndexed { i, l -> FilterChip(emblemIdx == i, { emblemIdx = i }, { Text(l) }) } }
         }
         Button(onClick = { onUpdateCover(titleInput, previewCover); onSaveProject(titleInput) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Icon(Icons.Rounded.CheckCircle, null); Spacer(Modifier.width(8.dp)); Text(s.applySaveCover, fontWeight = FontWeight.Bold)

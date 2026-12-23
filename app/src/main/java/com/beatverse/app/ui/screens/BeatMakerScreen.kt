@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.beatverse.app.audio.AudioTelemetry
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.domain.model.BeatProject
 import com.beatverse.app.ui.components.TransportStrip
@@ -30,7 +29,8 @@ private enum class BeatMakerTab { PAD_4X4, MATRIX_8X8, PIANO_CHORDS }
 
 @Composable
 fun BeatMakerScreen(
-    project: BeatProject, telemetry: AudioTelemetry, loopEnabled: Boolean, overdubRecord: Boolean, hapticEnabled: Boolean,
+    project: BeatProject, isPlaying: Boolean, currentStep: Int, activePatternIndex: Int,
+    loopEnabled: Boolean, overdubRecord: Boolean, hapticEnabled: Boolean,
     onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit, onToggleOverdub: () -> Unit,
     onSelectPattern: (Int) -> Unit, onToggleSongChain: () -> Unit, onBpmChange: (Int) -> Unit,
     onTapTempo: () -> Unit, onGenerateGroove: () -> Unit, onSwingChange: (Int) -> Unit, onEchoChange: (Float) -> Unit,
@@ -47,19 +47,19 @@ fun BeatMakerScreen(
     var showMixer by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var projectNameInput by remember(project.name) { mutableStateOf(project.name) }
-    val padColors = listOf(NeonPurple, NeonBlue, NeonCyan, NeonOrange, Color(0xFFF15BB5), Color(0xFF00BBF9), Color(0xFFFFBE0B), Color(0xFF06D6A0))
-    val padLabels = scalePadLabels(s.lang)
+    val padColors = remember { listOf(NeonPurple, NeonBlue, NeonCyan, NeonOrange, Color(0xFFF15BB5), Color(0xFF00BBF9), Color(0xFFFFBE0B), Color(0xFF06D6A0)) }
+    val scaleLabels = remember(s.lang) { scalePadLabels(s.lang) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        TransportStrip("${project.name} [${project.activePattern.label}]", project.bpm, telemetry.isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
+        TransportStrip("${project.name} [${project.activePattern.label}]", project.bpm, isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 project.patterns.forEachIndexed { idx, pat ->
                     val isSel = project.activePatternIndex == idx
-                    val isPlay = telemetry.isPlaying && telemetry.activePatternIndex == idx
+                    val isPlay = isPlaying && activePatternIndex == idx
                     Box(
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (isSel) palette.primary else BgCard)
                             .border(if (isPlay) 2.dp else 1.dp, if (isPlay) palette.accent else palette.primary.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
@@ -72,10 +72,9 @@ fun BeatMakerScreen(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BeatMakerTab.entries.forEach { tab ->
-                    val title = when (tab) { BeatMakerTab.PAD_4X4 -> s.tab4x4; BeatMakerTab.MATRIX_8X8 -> s.tab8x8; BeatMakerTab.PIANO_CHORDS -> s.tabPiano }
-                    FilterChip(selected = activeTab == tab, onClick = { activeTab = tab }, label = { Text(title, fontSize = 11.sp) })
-                }
+                FilterChip(selected = activeTab == BeatMakerTab.PAD_4X4, onClick = { activeTab = BeatMakerTab.PAD_4X4 }, label = { Text(s.tab4x4, fontSize = 11.sp) })
+                FilterChip(selected = activeTab == BeatMakerTab.MATRIX_8X8, onClick = { activeTab = BeatMakerTab.MATRIX_8X8 }, label = { Text(s.tab8x8, fontSize = 11.sp) })
+                FilterChip(selected = activeTab == BeatMakerTab.PIANO_CHORDS, onClick = { activeTab = BeatMakerTab.PIANO_CHORDS }, label = { Text(s.tabPiano, fontSize = 11.sp) })
             }
             Row {
                 IconButton(onClick = onClearAll) { Icon(Icons.Rounded.DeleteSweep, "Clear", tint = TextSecondary) }
@@ -106,7 +105,7 @@ fun BeatMakerScreen(
                 Slider(value = project.echoMix, onValueChange = onEchoChange, valueRange = 0f..0.6f)
                 HorizontalDivider(color = TextSecondary.copy(alpha = 0.2f))
                 project.tracks.forEachIndexed { idx, track ->
-                    val patch = PresetLibrary.findPatch(track.patchId)
+                    val patch = remember(track.patchId) { PresetLibrary.findPatch(track.patchId) }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.width(96.dp).clickable { onCycleTrackPatch(idx) }) {
                             Text(track.role.displayLabel(s.lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = palette.accent)
@@ -119,7 +118,7 @@ fun BeatMakerScreen(
         }
         when (activeTab) {
             BeatMakerTab.PAD_4X4 -> {
-                val all16 = (PresetLibrary.patchesForGenre(project.genre) + PresetLibrary.allPatches.filter { it.genre != project.genre }.take(8)).take(16)
+                val all16 = remember(project.genre) { (PresetLibrary.patchesForGenre(project.genre) + PresetLibrary.allPatches.filter { it.genre != project.genre }.take(8)).take(16) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (row in 0 until 4) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -127,7 +126,7 @@ fun BeatMakerScreen(
                                 val idx = row * 4 + col; val patch = all16[idx]; val color = padColors[idx % padColors.size]
                                 var pressed by remember { mutableStateOf(false) }
                                 val animScale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "pad")
-                                LaunchedEffect(pressed) { if (pressed) { delay(110); pressed = false } }
+                                LaunchedEffect(pressed) { if (pressed) { delay(90); pressed = false } }
                                 Box(
                                     modifier = Modifier.weight(1f).aspectRatio(1.15f).scale(animScale).clip(RoundedCornerShape(16.dp))
                                         .background(Brush.verticalGradient(listOf(color.copy(alpha = if (pressed) 0.85f else 0.35f), BgCard)))
@@ -158,7 +157,7 @@ fun BeatMakerScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
                             track.steps.forEachIndexed { sIdx, active ->
-                                val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
+                                val isCur = isPlaying && currentStep == sIdx
                                 Box(modifier = Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(4.dp))
                                     .background(if (active) col else if (sIdx % 4 == 0) BgCard else BgSurface)
                                     .border(if (isCur) 1.5.dp else 0.5.dp, if (isCur) Color.White else col.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
@@ -183,7 +182,7 @@ fun BeatMakerScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(track.role.shortCode, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = col, modifier = Modifier.width(34.dp).clickable { onTriggerPad(tIdx, null) })
                             for (c in 0 until 8) {
-                                val sIdx = stepOffset + c; val active = track.steps[sIdx]; val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
+                                val sIdx = stepOffset + c; val active = track.steps[sIdx]; val isCur = isPlaying && currentStep == sIdx
                                 Box(modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp))
                                     .background(if (active) col else BgCard)
                                     .border(if (isCur) 2.dp else 1.dp, if (isCur) Color.White else col.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
@@ -213,24 +212,24 @@ fun BeatMakerScreen(
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(if (idx < 4) s.chordTag else s.noteTag, fontSize = 10.sp, color = col, fontWeight = FontWeight.Bold)
-                                        Text(padLabels[idx], fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(scaleLabels[idx], fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Text("${s.melodyStrip} (${s.selectedTag}: ${padLabels[selectedScalePad]})", style = MaterialTheme.typography.titleMedium)
+                Text("${s.melodyStrip} (${s.selectedTag}: ${scaleLabels[selectedScalePad]})", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
                     project.activePattern.melodySteps.forEachIndexed { sIdx, v ->
-                        val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
+                        val isCur = isPlaying && currentStep == sIdx
                         Box(
                             modifier = Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(6.dp))
                                 .background(when { v in 0..3 -> NeonPurple; v >= 4 -> NeonCyan; else -> BgCard })
                                 .border(if (isCur) 2.dp else 0.5.dp, if (isCur) Color.White else palette.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                                 .clickable { onToggleMelodyStep(sIdx, selectedScalePad) },
                             contentAlignment = Alignment.Center
-                        ) { if (v >= 0) Text(if (v < 4) "C${v + 1}" else "${v - 3}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BgDeep) }
+                        ) { if (v >= 0) Text(if (v < 4) "A${v + 1}" else "${v - 3}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BgDeep) }
                     }
                 }
             }

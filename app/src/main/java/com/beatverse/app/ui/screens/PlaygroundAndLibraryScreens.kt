@@ -3,6 +3,8 @@ package com.beatverse.app.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -30,23 +32,24 @@ fun MusicPlaygroundScreen(
 ) {
     val palette = LocalBeatVersePalette.current
     val s = LocalStrings.current
-    val layers = listOf(
-        Triple("Davul", if (s.lang == AppLang.EN) "Drums" else "Davul", NeonOrange to listOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)),
-        Triple("Bass", "Bass", NeonPurple to listOf(InstrumentRole.BASS)),
-        Triple("Melodi", if (s.lang == AppLang.EN) "Melody" else "Melodi", NeonCyan to listOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK)),
-        Triple("Atmosfer", if (s.lang == AppLang.EN) "Atmosphere" else "Atmosfer", NeonBlue to listOf(InstrumentRole.FX))
-    )
+    val layers = remember(s.lang) {
+        listOf(
+            Triple("Davul" to (if (s.lang == AppLang.EN) "Drums" else "Davul"), NeonOrange, listOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)),
+            Triple("Bass" to "Bass", NeonPurple, listOf(InstrumentRole.BASS)),
+            Triple("Melodi" to (if (s.lang == AppLang.EN) "Melody" else "Melodi"), NeonCyan, listOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK)),
+            Triple("Atmosfer" to (if (s.lang == AppLang.EN) "Atmosphere" else "Atmosfer"), NeonBlue, listOf(InstrumentRole.FX))
+        )
+    }
     val pulseRadius by animateFloatAsState(if (telemetry.isPlaying) 1f + telemetry.amplitude * 0.4f else 1f, label = "pg")
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TransportStrip("Playground • ${project.name}", project.bpm, telemetry.isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
         NeonCard(glowColor = palette.accent) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.size(110.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(106.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
                         val c = Offset(size.width / 2f, size.height / 2f)
-                        layers.forEachIndexed { idx, (_, _, pair) ->
-                            val (color, roles) = pair
+                        layers.forEachIndexed { idx, (_, color, roles) ->
                             if (project.tracks.any { it.role in roles && !it.muted && it.steps.any { st -> st } }) {
                                 drawCircle(color.copy(alpha = 0.85f), radius = (16f + idx * 10f) * pulseRadius, center = c, style = Stroke(5f))
                             }
@@ -62,24 +65,24 @@ fun MusicPlaygroundScreen(
                 }
             }
         }
-        layers.forEach { (keyCategory, displayCategory, pair) ->
-            val (color, roles) = pair
-            val presets = PresetLibrary.playgroundPresets.filter { it.layerCategory == keyCategory }
+        layers.forEach { (catPair, color, roles) ->
+            val (keyCat, displayCat) = catPair
+            val presets = remember(keyCat) { PresetLibrary.playgroundPresets.filter { it.layerCategory == keyCat } }
             val active = project.tracks.any { it.role in roles && !it.muted }
             NeonCard(glowColor = if (active) color else TextSecondary) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (active) color else TextSecondary))
                         Spacer(Modifier.width(8.dp))
-                        Text("$displayCategory ${s.layerSuffix}", style = MaterialTheme.typography.titleMedium, color = if (active) TextPrimary else TextSecondary)
+                        Text("$displayCat ${s.layerSuffix}", style = MaterialTheme.typography.titleMedium, color = if (active) TextPrimary else TextSecondary)
                     }
-                    Switch(checked = active, onCheckedChange = { onToggleLayerMute(keyCategory) })
+                    Switch(checked = active, onCheckedChange = { onToggleLayerMute(keyCat) })
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     presets.forEach { preset ->
                         FilterChip(
-                            selected = selectedPresets[keyCategory] == preset.id, onClick = { onApplyPreset(preset) }, label = { Text(preset.name) },
+                            selected = selectedPresets[keyCat] == preset.id, onClick = { onApplyPreset(preset) }, label = { Text(preset.name) },
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = color.copy(alpha = 0.25f), selectedLabelColor = color)
                         )
                     }
@@ -115,8 +118,8 @@ fun MusicLibraryScreen(onPreviewPatch: (SoundPatch) -> Unit, onAssignPatch: (Sou
                 Icon(Icons.Rounded.Bolt, null, tint = accent)
             }
         }
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            patches.forEach { patch ->
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(patches, key = { it.id }) { patch ->
                 NeonCard(glowColor = accent) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
@@ -124,7 +127,7 @@ fun MusicLibraryScreen(onPreviewPatch: (SoundPatch) -> Unit, onAssignPatch: (Sou
                             Text("${patch.role.displayLabel(s.lang)} • ${patch.baseFreq.toInt()} Hz • CC0 DSP", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            IconButton(onClick = { onPreviewPatch(patch) }) { Icon(Icons.Rounded.VolumeUp, "Preview", tint = accent) }
+                            IconButton(onClick = { onPreviewPatch(patch) }) { Icon(Icons.Rounded.VolumeUp, "Play", tint = accent) }
                             FilledTonalButton(onClick = { onAssignPatch(patch) }) { Text(s.useBtn) }
                         }
                     }

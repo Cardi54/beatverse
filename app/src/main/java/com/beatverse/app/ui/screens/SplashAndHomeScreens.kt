@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatverse.app.data.local.UserProfileState
@@ -33,22 +32,23 @@ import kotlinx.coroutines.delay
 fun SplashScreen(onFinished: () -> Unit) {
     val s = LocalStrings.current
     val pulse = rememberInfiniteTransition(label = "splash")
-    val scale by pulse.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "scale")
-    LaunchedEffect(Unit) { delay(1300); onFinished() }
+    val scale by pulse.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "scale")
+    LaunchedEffect(Unit) { delay(950); onFinished() }
     Box(
         modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(BgDeep, Color(0xFF150E2E), BgDeep))),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(260.dp)) {
+        Canvas(Modifier.size(250.dp)) {
             drawCircle(NeonPurple.copy(alpha = 0.25f), radius = size.minDimension * 0.48f * scale, style = Stroke(4f))
             drawCircle(NeonCyan.copy(alpha = 0.35f), radius = size.minDimension * 0.34f / scale, style = Stroke(3f))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                modifier = Modifier.size(84.dp).scale(scale).clip(CircleShape).background(Brush.linearGradient(listOf(NeonPurple, NeonBlue, NeonCyan))),
+                modifier = Modifier.size(84.dp).scale(scale).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(NeonPurple, NeonBlue, NeonCyan))),
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White, modifier = Modifier.size(44.dp)) }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Text("BEATVERSE", fontSize = 32.sp, fontWeight = FontWeight.Black, color = TextPrimary, letterSpacing = 3.sp)
             Text(s.splashSub, style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
         }
@@ -56,39 +56,35 @@ fun SplashScreen(onFinished: () -> Unit) {
 }
 
 @Composable
-fun LanguageSelectScreen(onSelectLanguage: (AppLang) -> Unit) {
-    var picked by remember { mutableStateOf(AppLang.TR) }
-    Box(
+fun LanguageSelectScreen(currentLang: AppLang, onSelectAndContinue: (AppLang) -> Unit) {
+    var chosen by remember { mutableStateOf(currentLang) }
+    val s = if (chosen == AppLang.EN) EnStrings else TrStrings
+    Column(
         modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(BgDeep, Color(0xFF14112B), BgDeep))).padding(24.dp),
-        contentAlignment = Alignment.Center
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Icon(Icons.Rounded.Translate, null, tint = NeonCyan, modifier = Modifier.size(56.dp))
-            Text("Dilini Seç / Choose Language", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            Text("İstediğin zaman Ayarlar'dan değiştirebilirsin.\nYou can change this anytime in Settings.",
-                style = MaterialTheme.typography.bodyMedium, color = TextSecondary, textAlign = TextAlign.Center)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                AppLang.entries.forEach { lang ->
-                    val sel = picked == lang
-                    NeonCard(
-                        modifier = Modifier.weight(1f),
-                        glowColor = if (sel) NeonCyan else TextSecondary,
-                        onClick = { picked = lang }
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                            Text(if (lang == AppLang.TR) "🇹🇷" else "🇬🇧", fontSize = 34.sp)
-                            Spacer(Modifier.height(8.dp))
-                            Text(lang.label, style = MaterialTheme.typography.titleLarge, color = if (sel) NeonCyan else TextPrimary)
-                        }
-                    }
+        Icon(Icons.Rounded.Language, null, tint = NeonCyan, modifier = Modifier.size(56.dp))
+        Spacer(Modifier.height(14.dp))
+        Text(s.chooseLangTitle, style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(s.chooseLangSub, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        Spacer(Modifier.height(28.dp))
+        AppLang.entries.forEach { lang ->
+            val selected = chosen == lang
+            NeonCard(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                glowColor = if (selected) NeonCyan else TextSecondary.copy(alpha = 0.3f),
+                onClick = { chosen = lang }
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (lang == AppLang.TR) "🇹🇷  Türkçe" else "🇬🇧  English", style = MaterialTheme.typography.titleLarge)
+                    if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = NeonCyan)
                 }
             }
-            Button(
-                onClick = { onSelectLanguage(picked) },
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text(if (picked == AppLang.TR) "Başla" else "Get Started", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = { onSelectAndContinue(chosen) }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+            Text(s.continueBtn, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

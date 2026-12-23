@@ -2,6 +2,8 @@ package com.beatverse.app.ui.screens
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -16,7 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.data.local.UserProfileState
 import com.beatverse.app.domain.model.BeatProject
-import com.beatverse.app.ui.components.*
+import com.beatverse.app.ui.components.CoverArtCanvas
+import com.beatverse.app.ui.components.NeonCard
+import com.beatverse.app.ui.components.SubScreenTopBar
 import com.beatverse.app.ui.theme.*
 
 @Composable
@@ -44,8 +48,8 @@ fun MyProjectsScreen(
                 Text(s.noProjectsSub, color = TextSecondary)
             }
         } else {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                projects.forEach { proj ->
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(projects, key = { it.id }) { proj ->
                     NeonCard(glowColor = Color(proj.genre.accentHex)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CoverArtCanvas(proj.cover, Modifier.size(64.dp))
@@ -61,7 +65,7 @@ fun MyProjectsScreen(
                             TextButton(onClick = { onDuplicateProject(proj) }) { Text(s.duplicateBtn) }
                             TextButton(onClick = { onExportWav(proj) }) { Text("WAV", color = palette.accent) }
                             TextButton(onClick = { onShareCard(proj) }) { Text(s.cardBtn, color = NeonOrange) }
-                            IconButton(onClick = { onDeleteProject(proj) }) { Icon(Icons.Rounded.DeleteOutline, "Delete", tint = NeonOrange) }
+                            IconButton(onClick = { onDeleteProject(proj) }) { Icon(Icons.Rounded.DeleteOutline, "Del", tint = NeonOrange) }
                         }
                     }
                 }
@@ -71,12 +75,7 @@ fun MyProjectsScreen(
 }
 
 @Composable
-fun ProfileSettingsScreen(
-    profile: UserProfileState,
-    onSelectTheme: (String) -> Unit,
-    onSaveSettings: (String, Boolean, Boolean, AppLang) -> Unit,
-    onBack: () -> Unit
-) {
+fun ProfileSettingsScreen(profile: UserProfileState, onBack: () -> Unit, onSelectTheme: (String) -> Unit, onSaveSettings: (String, Boolean, Boolean, AppLang) -> Unit) {
     val palette = LocalBeatVersePalette.current
     val s = LocalStrings.current
     var nameInput by remember(profile.producerName) { mutableStateOf(profile.producerName) }
@@ -150,7 +149,7 @@ fun ProfileSettingsScreen(
         Text(s.settingsTitle, style = MaterialTheme.typography.titleLarge)
         NeonCard {
             OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text(s.producerNameHint) }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(s.languageLabel, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppLang.entries.forEach { lang ->
