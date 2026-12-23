@@ -1,0 +1,2 @@
+-keep class com.beatverse.app.data.local.** { *; }
+-dontwarn org.json.**

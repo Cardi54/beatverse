@@ -1,0 +1,249 @@
+package com.beatverse.app.ui.screens
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.beatverse.app.audio.AudioTelemetry
+import com.beatverse.app.audio.SoundSynthesizer
+import com.beatverse.app.data.PresetLibrary
+import com.beatverse.app.domain.model.BeatProject
+import com.beatverse.app.ui.components.TransportStrip
+import com.beatverse.app.ui.theme.*
+import kotlinx.coroutines.delay
+
+private enum class BeatMakerTab(val title: String) {
+    PAD_4X4("4x4 Pad"), MATRIX_8X8("8x8 Matris"), PIANO_CHORDS("Piyano & Akor")
+}
+
+@Composable
+fun BeatMakerScreen(
+    project: BeatProject, telemetry: AudioTelemetry, loopEnabled: Boolean, overdubRecord: Boolean, hapticEnabled: Boolean,
+    onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit, onToggleOverdub: () -> Unit,
+    onSelectPattern: (Int) -> Unit, onToggleSongChain: () -> Unit, onBpmChange: (Int) -> Unit,
+    onTapTempo: () -> Unit, onGenerateGroove: () -> Unit, onSwingChange: (Int) -> Unit, onEchoChange: (Float) -> Unit,
+    onTrackVolumeChange: (Int, Float) -> Unit, onCycleTrackPatch: (Int) -> Unit,
+    onTriggerPad: (Int, String?) -> Unit, onTriggerChordOrNote: (Int) -> Unit, onToggleMelodyStep: (Int, Int) -> Unit,
+    onToggleStep: (Int, Int) -> Unit, onToggleMute: (Int) -> Unit, onClearAll: () -> Unit, onSaveProject: (String) -> Unit
+) {
+    val palette = LocalBeatVersePalette.current
+    val haptic = LocalHapticFeedback.current
+    var activeTab by remember { mutableStateOf(BeatMakerTab.PAD_4X4) }
+    var secondPageSteps by remember { mutableStateOf(false) }
+    var selectedScalePad by remember { mutableIntStateOf(0) }
+    var showMixer by remember { mutableStateOf(false) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var projectNameInput by remember(project.name) { mutableStateOf(project.name) }
+    val padColors = listOf(NeonPurple, NeonBlue, NeonCyan, NeonOrange, Color(0xFFF15BB5), Color(0xFF00BBF9), Color(0xFFFFBE0B), Color(0xFF06D6A0))
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        TransportStrip("${project.name} [${project.activePattern.label}]", project.bpm, telemetry.isPlaying, loopEnabled, onPlayPause, onStop, onToggleLoop)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                project.patterns.forEachIndexed { idx, pat ->
+                    val isSel = project.activePatternIndex == idx
+                    val isPlay = telemetry.isPlaying && telemetry.activePatternIndex == idx
+                    Box(
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (isSel) palette.primary else BgCard)
+                            .border(if (isPlay) 2.dp else 1.dp, if (isPlay) palette.accent else palette.primary.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                            .clickable { onSelectPattern(idx) }.padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) { Text(pat.label, fontWeight = FontWeight.Black, color = Color.White) }
+                }
+            }
+            FilterChip(selected = project.songChainMode, onClick = onToggleSongChain, label = { Text("A→D Zincir") },
+                leadingIcon = { Icon(Icons.Rounded.AllInclusive, null, Modifier.size(16.dp)) })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BeatMakerTab.entries.forEach { tab ->
+                    FilterChip(selected = activeTab == tab, onClick = { activeTab = tab }, label = { Text(tab.title, fontSize = 11.sp) })
+                }
+            }
+            Row {
+                IconButton(onClick = onClearAll) { Icon(Icons.Rounded.DeleteSweep, "Temizle", tint = TextSecondary) }
+                IconButton(onClick = { showSaveDialog = true }) { Icon(Icons.Rounded.Save, "Kaydet", tint = palette.accent) }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BgCard).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("${project.bpm} BPM", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.width(66.dp))
+            Slider(value = project.bpm.toFloat(), onValueChange = { onBpmChange(it.toInt()) }, valueRange = 60f..180f, modifier = Modifier.weight(1f),
+                colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.primary))
+            IconButton(onClick = onToggleOverdub) { Icon(Icons.Rounded.FiberManualRecord, "Kayıt", tint = if (overdubRecord) Color.Red else TextSecondary) }
+            IconButton(onClick = { showMixer = !showMixer }) { Icon(Icons.Rounded.Tune, "Mikser", tint = if (showMixer) palette.accent else TextSecondary) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onTapTempo, modifier = Modifier.weight(1f)) { Text("Tap Tempo") }
+            FilledTonalButton(onClick = onGenerateGroove, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("İlham Ver")
+            }
+        }
+        if (showMixer) {
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BgCard).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Groove Swing: %${project.swingPercent}", style = MaterialTheme.typography.labelMedium)
+                Slider(value = project.swingPercent.toFloat(), onValueChange = { onSwingChange(it.toInt()) }, valueRange = 0f..45f)
+                Text("Melodik Yankı (Echo): %${(project.echoMix * 100).toInt()}", style = MaterialTheme.typography.labelMedium)
+                Slider(value = project.echoMix, onValueChange = onEchoChange, valueRange = 0f..0.6f)
+                HorizontalDivider(color = TextSecondary.copy(alpha = 0.2f))
+                project.tracks.forEachIndexed { idx, track ->
+                    val patch = PresetLibrary.findPatch(track.patchId)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.width(96.dp).clickable { onCycleTrackPatch(idx) }) {
+                            Text(track.role.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = palette.accent)
+                            Text(patch.name, fontSize = 10.sp, color = TextSecondary, maxLines = 1)
+                        }
+                        Slider(value = track.volume, onValueChange = { onTrackVolumeChange(idx, it) }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        when (activeTab) {
+            BeatMakerTab.PAD_4X4 -> {
+                val all16 = (PresetLibrary.patchesForGenre(project.genre) + PresetLibrary.allPatches.filter { it.genre != project.genre }.take(8)).take(16)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (row in 0 until 4) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            for (col in 0 until 4) {
+                                val idx = row * 4 + col; val patch = all16[idx]; val color = padColors[idx % padColors.size]
+                                var pressed by remember { mutableStateOf(false) }
+                                val animScale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "pad")
+                                LaunchedEffect(pressed) { if (pressed) { delay(110); pressed = false } }
+                                Box(
+                                    modifier = Modifier.weight(1f).aspectRatio(1.15f).scale(animScale).clip(RoundedCornerShape(16.dp))
+                                        .background(Brush.verticalGradient(listOf(color.copy(alpha = if (pressed) 0.85f else 0.35f), BgCard)))
+                                        .border(1.5.dp, color.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            pressed = true
+                                            if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTriggerPad(project.tracks.indexOfFirst { it.role == patch.role }.coerceAtLeast(0), patch.id)
+                                        }.padding(6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(patch.role.shortCode, fontWeight = FontWeight.Black, color = color, fontSize = 14.sp)
+                                        Text(patch.name.substringAfter(" "), fontSize = 11.sp, color = TextPrimary, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("16-Adım Ritim Sıralayıcı (${project.activePattern.label})", style = MaterialTheme.typography.titleMedium)
+                project.tracks.forEachIndexed { tIdx, track ->
+                    val col = padColors[tIdx % padColors.size]
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(track.role.label, style = MaterialTheme.typography.labelMedium, color = if (track.muted) TextSecondary else col)
+                            Text(if (track.muted) "SESSİZ" else "AKTİF", fontSize = 11.sp, color = if (track.muted) NeonOrange else palette.accent, modifier = Modifier.clickable { onToggleMute(tIdx) })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+                            track.steps.forEachIndexed { sIdx, active ->
+                                val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
+                                Box(modifier = Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(4.dp))
+                                    .background(if (active) col else if (sIdx % 4 == 0) BgCard else BgSurface)
+                                    .border(if (isCur) 1.5.dp else 0.5.dp, if (isCur) Color.White else col.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
+                                    .clickable { onToggleStep(tIdx, sIdx) })
+                            }
+                        }
+                    }
+                }
+            }
+            BeatMakerTab.MATRIX_8X8 -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("8x8 Canlı Beat Matrisi", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = !secondPageSteps, onClick = { secondPageSteps = false }, label = { Text("1-8") })
+                        FilterChip(selected = secondPageSteps, onClick = { secondPageSteps = true }, label = { Text("9-16") })
+                    }
+                }
+                val stepOffset = if (secondPageSteps) 8 else 0
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    project.tracks.forEachIndexed { tIdx, track ->
+                        val col = padColors[tIdx % padColors.size]
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(track.role.shortCode, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = col, modifier = Modifier.width(34.dp).clickable { onTriggerPad(tIdx, null) })
+                            for (c in 0 until 8) {
+                                val sIdx = stepOffset + c; val active = track.steps[sIdx]; val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
+                                Box(modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) col else BgCard)
+                                    .border(if (isCur) 2.dp else 1.dp, if (isCur) Color.White else col.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                    .clickable { if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onToggleStep(tIdx, sIdx) })
+                            }
+                        }
+                    }
+                }
+            }
+            BeatMakerTab.PIANO_CHORDS -> {
+                Text("${project.genre.title} Uyumlu Akor & Melodi Pad'leri", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (r in 0 until 3) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            for (c in 0 until 4) {
+                                val idx = r * 4 + c; val col = if (idx < 4) NeonPurple else NeonCyan; val sel = selectedScalePad == idx
+                                Box(
+                                    modifier = Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp))
+                                        .background(if (sel) col.copy(alpha = 0.45f) else BgCard)
+                                        .border(1.5.dp, col.copy(alpha = if (sel) 1f else 0.4f), RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            selectedScalePad = idx
+                                            if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTriggerChordOrNote(idx)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(if (idx < 4) "AKOR" else "NOTA", fontSize = 10.sp, color = col, fontWeight = FontWeight.Bold)
+                                        Text(SoundSynthesizer.scalePadLabels[idx], fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("16-Adım Melodi Şeridi (Seçili: ${SoundSynthesizer.scalePadLabels[selectedScalePad]})", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+                    project.activePattern.melodySteps.forEachIndexed { sIdx, v ->
+                        val isCur = telemetry.isPlaying && telemetry.currentStep == sIdx
+                        Box(
+                            modifier = Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(6.dp))
+                                .background(when { v in 0..3 -> NeonPurple; v >= 4 -> NeonCyan; else -> BgCard })
+                                .border(if (isCur) 2.dp else 0.5.dp, if (isCur) Color.White else palette.primary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                .clickable { onToggleMelodyStep(sIdx, selectedScalePad) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (v >= 0) Text(if (v < 4) "A${v + 1}" else "${v - 3}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BgDeep)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false }, title = { Text("Projeyi Kaydet") },
+            text = { OutlinedTextField(value = projectNameInput, onValueChange = { projectNameInput = it }, label = { Text("Parça Adı") }, singleLine = true) },
+            confirmButton = { Button(onClick = { onSaveProject(projectNameInput); showSaveDialog = false }) { Text("Kaydet") } },
+            dismissButton = { TextButton(onClick = { showSaveDialog = false }) { Text("İptal") } }
+        )
+    }
+}
