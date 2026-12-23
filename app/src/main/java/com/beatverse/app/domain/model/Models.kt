@@ -54,7 +54,9 @@ data class BeatProject(
     val patterns: List<BeatPattern>, val activePatternIndex: Int = 0, val songChainMode: Boolean = false,
     val cover: CoverDesign = CoverDesign(title = name),
     val visualizerStyle: VisualizerStyle = VisualizerStyle.NEON_WAVES,
-    val swingPercent: Int = 12, val echoMix: Float = 0.22f, val updatedAt: Long = System.currentTimeMillis()
+    val swingPercent: Int = 12, val echoMix: Float = 0.22f,
+    val sidechainPump: Float = 0.25f, val tapeWarmth: Float = 0.18f,
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     val tracks: List<TrackState> get() = patterns.getOrElse(activePatternIndex) { patterns.first() }.tracks
     val activePattern: BeatPattern get() = patterns.getOrElse(activePatternIndex) { patterns.first() }

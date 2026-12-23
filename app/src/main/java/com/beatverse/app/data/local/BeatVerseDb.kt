@@ -65,6 +65,7 @@ object ProjectMapper {
             put("title", p.cover.title); put("collection", p.cover.collection); put("styleIndex", p.cover.styleIndex)
             put("paletteIndex", p.cover.paletteIndex); put("emblemIndex", p.cover.emblemIndex)
             put("swingPercent", p.swingPercent); put("echoMix", p.echoMix.toDouble())
+            put("sidechainPump", p.sidechainPump.toDouble()); put("tapeWarmth", p.tapeWarmth.toDouble())
         }
         return ProjectEntity(p.id, p.name, p.genre.name, p.bpm, rootObj.toString(), metaObj.toString(), p.visualizerStyle.ordinal, System.currentTimeMillis())
     }
@@ -90,7 +91,8 @@ object ProjectMapper {
             cObj.optInt("styleIndex", 0), cObj.optInt("paletteIndex", 0), cObj.optInt("emblemIndex", 0))
         val viz = VisualizerStyle.entries.getOrElse(e.visualizerIndex) { VisualizerStyle.NEON_WAVES }
         return BeatProject(e.id, e.name, genre, e.bpm, patterns, activeIdx, chainMode, cover, viz,
-            cObj.optInt("swingPercent", 12), cObj.optDouble("echoMix", 0.22).toFloat(), e.updatedAt)
+            cObj.optInt("swingPercent", 12), cObj.optDouble("echoMix", 0.22).toFloat(),
+            cObj.optDouble("sidechainPump", 0.25).toFloat(), cObj.optDouble("tapeWarmth", 0.18).toFloat(), e.updatedAt)
     }
 }
 

@@ -15,8 +15,11 @@ data class BeatVerseStrings(
     val splashSub: String, val hello: String, val level: String, val dailyQuestTag: String,
     val enterStudio: String, val beatMakerSub: String, val playgroundSub: String,
     val visualSub: String, val studioSub: String, val quickGenres: String, val recentWorks: String, val seeAll: String,
-    val playing: String, val ready: String, val tab4x4: String, val tab8x8: String, val tabPiano: String,
+    val playing: String, val ready: String, val tab4x4: String, val tab8x8: String, val tabPiano: String, val tabDjMic: String,
     val songChain: String, val tapTempo: String, val inspireMe: String, val swingLabel: String, val echoLabel: String,
+    val sidechainLabel: String, val tapeWarmthLabel: String,
+    val djPadTitle: String, val djPadSub: String, val tapeStopBtn: String,
+    val micTitle: String, val micSub: String, val micRecord: String, val micStop: String, val micEmpty: String, val micPitch: String,
     val sequencerTitle: String, val mutedTag: String, val activeTag: String,
     val matrixTitle: String, val pianoSub: String, val chordTag: String, val noteTag: String,
     val melodyStrip: String, val selectedTag: String, val saveProjectTitle: String, val trackNameHint: String,
@@ -40,11 +43,14 @@ val TrStrings = BeatVerseStrings(
     navHome = "Keşfet", navBeat = "Beat", navPlayground = "Oyun", navLibrary = "Sesler", navProjects = "Projeler",
     chooseLangTitle = "Dilini Seç / Choose Language", chooseLangSub = "İstediğin zaman Ayarlar'dan değiştirebilirsin.", continueBtn = "Devam Et",
     splashSub = "Yaratıcı Müzik Oyun Alanın", hello = "Merhaba", level = "Seviye", dailyQuestTag = "GÜNÜN GÖREVİ",
-    enterStudio = "Stüdyoya Gir", beatMakerSub = "4x4, 8x8 & Piyano", playgroundSub = "Katmanları Birleştir",
+    enterStudio = "Stüdyoya Gir", beatMakerSub = "4x4, 8x8, Piyano & DJ", playgroundSub = "Katmanları Birleştir",
     visualSub = "Sese Duyarlı Sahne", studioSub = "Kapak & Koleksiyon", quickGenres = "Hızlı Başlangıç Tarzları",
     recentWorks = "Son Çalışmaların", seeAll = "Tümü",
-    playing = "Çalıyor", ready = "Hazır", tab4x4 = "4x4 Pad", tab8x8 = "8x8 Matris", tabPiano = "Piyano & Akor",
+    playing = "Çalıyor", ready = "Hazır", tab4x4 = "4x4", tab8x8 = "8x8", tabPiano = "Piyano", tabDjMic = "DJ & Mic",
     songChain = "A→D Zincir", tapTempo = "Tap Tempo", inspireMe = "İlham Ver", swingLabel = "Groove Swing", echoLabel = "Stereo Yankı",
+    sidechainLabel = "Sidechain Pompa", tapeWarmthLabel = "Tape Sıcaklığı",
+    djPadTitle = "Canlı DJ XY Efekt Pad'i", djPadSub = "Yatay: Filter Sweep • Dikey: Beat Repeat (Stutter)", tapeStopBtn = "BASILI TUT: TAPE STOP (Plak Freni)",
+    micTitle = "Mikrofon Sampler (Kendi Sesin)", micSub = "Ses kaydet, otomatik kırp ve Pad'e ata", micRecord = "Kaydet", micStop = "Durdur", micEmpty = "Boş Pad", micPitch = "Ses Tonu (Pitch)",
     sequencerTitle = "16-Adım Ritim Sıralayıcı", mutedTag = "SESSİZ", activeTag = "AKTİF",
     matrixTitle = "8x8 Canlı Beat Matrisi", pianoSub = "Uyumlu Akor & Melodi Pad'leri", chordTag = "AKOR", noteTag = "NOTA",
     melodyStrip = "16-Adım Melodi Şeridi", selectedTag = "Seçili", saveProjectTitle = "Projeyi Kaydet", trackNameHint = "Parça Adı",
@@ -72,11 +78,14 @@ val EnStrings = BeatVerseStrings(
     navHome = "Explore", navBeat = "Beat", navPlayground = "Play", navLibrary = "Sounds", navProjects = "Projects",
     chooseLangTitle = "Choose Language / Dil Seç", chooseLangSub = "You can change this anytime in Settings.", continueBtn = "Continue",
     splashSub = "Your Creative Music Playground", hello = "Hello", level = "Level", dailyQuestTag = "DAILY QUEST",
-    enterStudio = "Enter Studio", beatMakerSub = "4x4, 8x8 & Piano", playgroundSub = "Mix Sound Layers",
+    enterStudio = "Enter Studio", beatMakerSub = "4x4, 8x8, Piano & DJ", playgroundSub = "Mix Sound Layers",
     visualSub = "Audio-Reactive Stage", studioSub = "Cover & Collection", quickGenres = "Quick Start Genres",
     recentWorks = "Recent Projects", seeAll = "See All",
-    playing = "Playing", ready = "Ready", tab4x4 = "4x4 Pads", tab8x8 = "8x8 Matrix", tabPiano = "Piano & Chords",
+    playing = "Playing", ready = "Ready", tab4x4 = "4x4", tab8x8 = "8x8", tabPiano = "Piano", tabDjMic = "DJ & Mic",
     songChain = "A→D Chain", tapTempo = "Tap Tempo", inspireMe = "Inspire Me", swingLabel = "Groove Swing", echoLabel = "Stereo Echo",
+    sidechainLabel = "Sidechain Pump", tapeWarmthLabel = "Tape Warmth",
+    djPadTitle = "Live DJ XY FX Pad", djPadSub = "Horizontal: Filter Sweep • Vertical: Beat Repeat (Stutter)", tapeStopBtn = "HOLD: TAPE STOP (Vinyl Brake)",
+    micTitle = "Mic Sampler (Your Voice)", micSub = "Record audio, auto-trim & play on Pads", micRecord = "Record", micStop = "Stop", micEmpty = "Empty Pad", micPitch = "Sample Pitch",
     sequencerTitle = "16-Step Sequencer", mutedTag = "MUTED", activeTag = "ACTIVE",
     matrixTitle = "8x8 Live Beat Matrix", pianoSub = "In-Key Chords & Melody Pads", chordTag = "CHORD", noteTag = "NOTE",
     melodyStrip = "16-Step Melody Strip", selectedTag = "Selected", saveProjectTitle = "Save Project", trackNameHint = "Track Name",
@@ -102,10 +111,8 @@ val EnStrings = BeatVerseStrings(
 val LocalStrings = staticCompositionLocalOf { TrStrings }
 
 fun VisualizerStyle.displayTitle(lang: AppLang): String = if (lang == AppLang.TR) title else when (this) {
-    VisualizerStyle.NEON_WAVES -> "Neon Waves"
-    VisualizerStyle.GEOMETRIC_PULSE -> "Geometric Pulse"
-    VisualizerStyle.PARTICLE_STORM -> "Particle Storm"
-    VisualizerStyle.FREQUENCY_AURORA -> "Frequency Aurora"
+    VisualizerStyle.NEON_WAVES -> "Neon Waves"; VisualizerStyle.GEOMETRIC_PULSE -> "Geometric Pulse"
+    VisualizerStyle.PARTICLE_STORM -> "Particle Storm"; VisualizerStyle.FREQUENCY_AURORA -> "Frequency Aurora"
 }
 
 fun InstrumentRole.displayLabel(lang: AppLang): String = if (lang == AppLang.TR) label else when (this) {

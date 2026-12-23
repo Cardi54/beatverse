@@ -37,6 +37,9 @@ class MainActivity : ComponentActivity() {
             val savedProjects by vm.savedProjects.collectAsStateWithLifecycle()
             val pgPresets by vm.selectedPlaygroundPresets.collectAsStateWithLifecycle()
             val statusMsg by vm.statusMessage.collectAsStateWithLifecycle()
+            val micReady by vm.micReady.collectAsStateWithLifecycle()
+            val micPitch by vm.micPitch.collectAsStateWithLifecycle()
+            val recSlot by vm.recordingMicSlot.collectAsStateWithLifecycle()
 
             val activeTheme = PresetLibrary.unlockableThemes.find { it.id == profile.selectedThemeId }
             val navController = rememberNavController()
@@ -54,22 +57,14 @@ class MainActivity : ComponentActivity() {
                         if (showBottomBar) {
                             BeatVerseBottomBar(currentRoute) { target ->
                                 if (currentRoute == target.route) return@BeatVerseBottomBar
-                                if (target == Screen.HOME) {
-                                    navController.popBackStack(Screen.HOME.route, inclusive = false)
-                                } else {
-                                    navController.navigate(target.route) {
-                                        popUpTo(Screen.HOME.route) { inclusive = false }
-                                        launchSingleTop = true
-                                    }
-                                }
+                                if (target == Screen.HOME) navController.popBackStack(Screen.HOME.route, inclusive = false)
+                                else navController.navigate(target.route) { popUpTo(Screen.HOME.route) { inclusive = false }; launchSingleTop = true }
                             }
                         }
                     }
                 ) { innerPadding ->
                     NavHost(
-                        navController = navController,
-                        startDestination = Screen.SPLASH.route,
-                        modifier = Modifier.padding(innerPadding),
+                        navController = navController, startDestination = Screen.SPLASH.route, modifier = Modifier.padding(innerPadding),
                         enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(180)) { it / 16 } },
                         exitTransition = { fadeOut(tween(140)) },
                         popEnterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(180)) { -it / 16 } },
@@ -88,12 +83,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         composable(Screen.HOME.route) {
-                            HomeScreen(profile, savedProjects, {
-                                navController.navigate(it.route) {
-                                    popUpTo(Screen.HOME.route) { inclusive = false }
-                                    launchSingleTop = true
-                                }
-                            }, vm::loadGenreTemplate, vm::loadProject)
+                            HomeScreen(profile, savedProjects, { navController.navigate(it.route) { popUpTo(Screen.HOME.route) { inclusive = false }; launchSingleTop = true } }, vm::loadGenreTemplate, vm::loadProject)
                         }
                         composable(Screen.BEAT_MAKER.route) {
                             val stepState by remember {
@@ -101,13 +91,13 @@ class MainActivity : ComponentActivity() {
                             }.collectAsStateWithLifecycle(Triple(false, 0, 0))
                             BeatMakerScreen(
                                 project, stepState.first, stepState.second, stepState.third,
-                                loopEnabled, overdub, profile.hapticFeedback,
+                                loopEnabled, overdub, profile.hapticFeedback, micReady, micPitch, recSlot,
                                 vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::toggleOverdub,
                                 vm::selectPattern, vm::toggleSongChainMode, vm::setBpm, vm::tapTempo,
-                                vm::generateInspiringGroove, vm::setSwing, vm::setEchoMix, vm::setTrackVolume,
+                                vm::generateInspiringGroove, vm::setSwing, vm::setEchoMix, vm::setSidechain, vm::setTapeWarmth,
+                                vm::updateDjFx, vm::toggleMicRecord, vm::triggerMicPad, vm::setMicPitch, vm::setTrackVolume,
                                 { idx ->
-                                    val t = project.tracks[idx]
-                                    val cands = PresetLibrary.allPatches.filter { it.role == t.role }
+                                    val t = project.tracks[idx]; val cands = PresetLibrary.allPatches.filter { it.role == t.role }
                                     vm.setTrackPatch(idx, cands[(cands.indexOfFirst { it.id == t.patchId } + 1) % cands.size].id)
                                 },
                                 vm::triggerPad, vm::triggerChordOrNote, vm::toggleMelodyStep, vm::toggleStep,

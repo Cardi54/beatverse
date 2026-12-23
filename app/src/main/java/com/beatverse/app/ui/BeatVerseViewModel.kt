@@ -20,6 +20,7 @@ import kotlin.random.Random
 
 class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = BeatVerseRepository(app)
+    private val micSampler = MicSampler(app)
     val audioEngine = BeatAudioEngine(repo.profile.value.lowLatencyAudio)
     val telemetry: StateFlow<AudioTelemetry> = audioEngine.telemetry
     val profile: StateFlow<UserProfileState> = repo.profile
@@ -37,22 +38,38 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
         mapOf("Davul" to "pg_drum_lofi", "Bass" to "pg_bass_sub", "Melodi" to "pg_mel_lofi", "Atmosfer" to "pg_fx_vinyl")
     )
     val selectedPlaygroundPresets: StateFlow<Map<String, String>> = _selectedPlaygroundPresets.asStateFlow()
+
+    private val rawMicBuffers = arrayOfNulls<FloatArray>(4)
+    private val _micReady = MutableStateFlow(List(4) { false })
+    val micReady: StateFlow<List<Boolean>> = _micReady.asStateFlow()
+    private val _micPitch = MutableStateFlow(List(4) { 1.0f })
+    val micPitch: StateFlow<List<Float>> = _micPitch.asStateFlow()
+    private val _recordingMicSlot = MutableStateFlow<Int?>(null)
+    val recordingMicSlot: StateFlow<Int?> = _recordingMicSlot.asStateFlow()
+
     private var lastTapMs = 0L
     private val tapIntervals = ArrayDeque<Long>()
-
     private fun isEn() = profile.value.appLang == AppLang.EN
     private fun msg(tr: String, en: String) { _statusMessage.value = if (isEn()) en else tr }
 
-    init { syncEngine() }
+    init {
+        for (slot in 0 until 4) {
+            micSampler.loadSlot(slot)?.let { raw ->
+                rawMicBuffers[slot] = raw
+                audioEngine.setCustomBuffer("mic_$slot", raw)
+                _micReady.update { it.toMutableList().apply { this[slot] = true } }
+            }
+        }
+        syncEngine()
+    }
+
     private fun syncEngine() { audioEngine.updateSequencerProject(_currentProject.value, _loopEnabled.value) }
     fun clearMessage() { _statusMessage.value = null }
-
     fun chooseInitialLanguage(lang: AppLang) = repo.setLanguage(lang)
     fun togglePlayPause() { if (telemetry.value.isPlaying) audioEngine.pause() else { syncEngine(); audioEngine.play() } }
     fun stopPlayback() = audioEngine.stop()
     fun toggleLoop() { _loopEnabled.value = !_loopEnabled.value; syncEngine() }
     fun toggleOverdub() { _overdubRecord.value = !_overdubRecord.value }
-
     fun selectPattern(index: Int) { _currentProject.update { it.copy(activePatternIndex = index.coerceIn(0, it.patterns.lastIndex)) }; syncEngine() }
     fun toggleSongChainMode() {
         _currentProject.update { it.copy(songChainMode = !it.songChainMode) }; syncEngine()
@@ -70,6 +87,38 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setSwing(percent: Int) { _currentProject.update { it.copy(swingPercent = percent.coerceIn(0, 45)) }; syncEngine() }
     fun setEchoMix(mix: Float) { _currentProject.update { it.copy(echoMix = mix.coerceIn(0f, 0.6f)) }; syncEngine() }
+    fun setSidechain(v: Float) { _currentProject.update { it.copy(sidechainPump = v.coerceIn(0f, 1f)) }; syncEngine() }
+    fun setTapeWarmth(v: Float) { _currentProject.update { it.copy(tapeWarmth = v.coerceIn(0f, 1f)) }; syncEngine() }
+    fun updateDjFx(active: Boolean, x: Float, y: Float, tapeStop: Boolean) = audioEngine.setDjFx(active, x, y, tapeStop)
+
+    fun toggleMicRecord(slot: Int) {
+        if (_recordingMicSlot.value == slot) {
+            micSampler.stopRecording(); return
+        }
+        if (_recordingMicSlot.value != null) return
+        _recordingMicSlot.value = slot
+        micSampler.startRecording(slot) { data ->
+            viewModelScope.launch(Dispatchers.Main) {
+                _recordingMicSlot.value = null
+                if (data != null) {
+                    rawMicBuffers[slot] = data
+                    val pitched = micSampler.resamplePitch(data, _micPitch.value[slot])
+                    audioEngine.setCustomBuffer("mic_$slot", pitched)
+                    _micReady.update { it.toMutableList().apply { this[slot] = true } }
+                    audioEngine.triggerOneShot("mic_$slot", 0.95f)
+                    msg("Mic ${slot + 1} Pad'e atandı!", "Mic ${slot + 1} assigned to Pad!")
+                } else msg("Mikrofon sesi algılanamadı", "No mic audio captured")
+            }
+        }
+    }
+
+    fun triggerMicPad(slot: Int) { if (_micReady.value.getOrElse(slot) { false }) audioEngine.triggerOneShot("mic_$slot", 0.95f) }
+
+    fun setMicPitch(slot: Int, pitch: Float) {
+        val p = pitch.coerceIn(0.6f, 1.6f)
+        _micPitch.update { it.toMutableList().apply { this[slot] = p } }
+        rawMicBuffers[slot]?.let { raw -> audioEngine.setCustomBuffer("mic_$slot", micSampler.resamplePitch(raw, p)) }
+    }
 
     fun toggleStep(trackIndex: Int, stepIndex: Int) {
         _currentProject.update { proj ->
@@ -199,8 +248,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun selectTheme(themeId: String) = repo.setTheme(themeId)
     fun updateProfileSettings(name: String, lowLatency: Boolean, haptic: Boolean, lang: AppLang) {
-        repo.updateSettings(name, lowLatency, haptic, lang); audioEngine.setLowLatencyMode(lowLatency)
-        msg("Ayarlar uygulandı", "Settings saved")
+        repo.updateSettings(name, lowLatency, haptic, lang); audioEngine.setLowLatencyMode(lowLatency); msg("Ayarlar uygulandı", "Settings saved")
     }
-    override fun onCleared() { audioEngine.release(); super.onCleared() }
+    override fun onCleared() { micSampler.stopRecording(); audioEngine.release(); super.onCleared() }
 }

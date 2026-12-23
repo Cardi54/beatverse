@@ -24,6 +24,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
         @Volatile var gain: Float = 1f
         @Volatile var pan: Float = 0f
         @Volatile var isBass: Boolean = false
+        @Volatile var isKick: Boolean = false
         @Volatile var echoSend: Float = 0f
         @Volatile var active: Boolean = false
     }
@@ -36,11 +37,34 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     private val delayBufferR = FloatArray(26460)
     private var delayWritePos = 0
 
+    // DJ Stutter & Tape Stop ring buffers
+    private val fxRingSize = 16384
+    private val fxRingL = FloatArray(fxRingSize)
+    private val fxRingR = FloatArray(fxRingSize)
+    private var fxWritePos = 0
+    private var stutterActivePrev = false
+    private var stutterReadPos = 0
+    private var stutterCounter = 0
+    private var tapeActivePrev = false
+    private var tapeReadFloat = 0f
+    private var tapeSpeed = 1f
+
     @Volatile private var running = true
     @Volatile private var isPlaying = false
     @Volatile private var bpm = 92
     @Volatile private var swingPercent = 12
     @Volatile private var echoMix = 0.22f
+    @Volatile private var sidechainPump = 0.25f
+    @Volatile private var tapeWarmth = 0.18f
+    @Volatile private var djFxActive = false
+    @Volatile private var djFilterX = 0.5f
+    @Volatile private var djStutterY = 0.0f
+    @Volatile private var djTapeStop = false
+    @Volatile private var sidechainEnv = 1f
+    @Volatile private var lpL = 0f; @Volatile private var lpR = 0f
+    @Volatile private var hpPrevInL = 0f; @Volatile private var hpPrevInR = 0f
+    @Volatile private var hpOutL = 0f; @Volatile private var hpOutR = 0f
+
     @Volatile private var loopEnabled = true
     @Volatile private var lowLatencyMode = initialLowLatency
     @Volatile private var restartRequested = false
@@ -84,6 +108,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                 if (restartRequested) { restartRequested = false; audioTrack?.run { stop(); release() }; audioTrack = buildAudioTrack() }
                 val baseStep = (sampleRate * 60.0) / (bpm.coerceIn(50, 200) * 4.0)
                 val delaySamples = (baseStep * 3.0).toInt().coerceIn(3000, delayBufferL.size - 1)
+                val stutterLen = (if (djStutterY > 0.78f) baseStep * 0.5 else baseStep).toInt().coerceIn(1400, fxRingSize - 1)
                 var bassSum = 0f; var highSum = 0f; var peak = 0f
 
                 for (i in 0 until chunkSize) {
@@ -102,6 +127,8 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                             } else currentStep = next
                         }
                     }
+
+                    sidechainEnv += (1f - sidechainEnv) * 0.00022f
                     var dryL = 0f; var dryR = 0f; var wetL = 0f; var wetR = 0f
                     synchronized(voiceLock) {
                         for (v in voices) {
@@ -109,7 +136,8 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                             val buf = v.buffer ?: continue
                             val pos = v.position
                             if (pos < buf.size) {
-                                val s = buf[pos] * v.gain
+                                val duck = if (v.isKick) 1f else sidechainEnv
+                                val s = buf[pos] * v.gain * duck
                                 val gL = (1f - v.pan).coerceIn(0.2f, 1.4f) * 0.72f
                                 val gR = (1f + v.pan).coerceIn(0.2f, 1.4f) * 0.72f
                                 dryL += s * gL; dryR += s * gR
@@ -119,16 +147,61 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                             } else v.active = false
                         }
                     }
+
                     val readPos = (delayWritePos - delaySamples + delayBufferL.size) % delayBufferL.size
-                    val delL = delayBufferL[readPos]
-                    val delR = delayBufferR[readPos]
-                    // Ping-pong çapraz stereo geri besleme
+                    val delL = delayBufferL[readPos]; val delR = delayBufferR[readPos]
                     delayBufferL[delayWritePos] = (wetL + delR * 0.36f).coerceIn(-1f, 1f)
                     delayBufferR[delayWritePos] = (wetR + delL * 0.36f).coerceIn(-1f, 1f)
                     delayWritePos = (delayWritePos + 1) % delayBufferL.size
 
-                    val outL = tanh((dryL + delL * echoMix).toDouble()).toFloat()
-                    val outR = tanh((dryR + delR * echoMix).toDouble()).toFloat()
+                    var outL = dryL + delL * echoMix
+                    var outR = dryR + delR * echoMix
+
+                    // DJ Stutter & Tape Stop yakalama/oynatma
+                    val stutterOn = djFxActive && djStutterY > 0.55f
+                    if (djTapeStop) {
+                        if (!tapeActivePrev) { tapeReadFloat = fxWritePos.toFloat(); tapeSpeed = 1f }
+                        tapeActivePrev = true
+                        val idx = ((tapeReadFloat.toInt() % fxRingSize) + fxRingSize) % fxRingSize
+                        outL = fxRingL[idx] * tapeSpeed; outR = fxRingR[idx] * tapeSpeed
+                        tapeReadFloat += tapeSpeed
+                        tapeSpeed = (tapeSpeed - 0.000045f).coerceAtLeast(0.04f)
+                    } else {
+                        tapeActivePrev = false
+                        if (stutterOn) {
+                            if (!stutterActivePrev) { stutterReadPos = (fxWritePos - stutterLen + fxRingSize) % fxRingSize; stutterCounter = 0 }
+                            stutterActivePrev = true
+                            val idx = (stutterReadPos + stutterCounter) % fxRingSize
+                            outL = fxRingL[idx]; outR = fxRingR[idx]
+                            stutterCounter = (stutterCounter + 1) % stutterLen
+                        } else {
+                            stutterActivePrev = false
+                            fxRingL[fxWritePos] = outL; fxRingR[fxWritePos] = outR
+                            fxWritePos = (fxWritePos + 1) % fxRingSize
+                        }
+                    }
+
+                    // DJ XY Filter Sweep
+                    if (djFxActive) {
+                        if (djFilterX < 0.45f) {
+                            val alpha = (0.025f + (djFilterX / 0.45f) * 0.65f).coerceIn(0.02f, 0.9f)
+                            lpL += alpha * (outL - lpL); lpR += alpha * (outR - lpR)
+                            outL = lpL; outR = lpR
+                        } else if (djFilterX > 0.55f) {
+                            val hpAlpha = 0.85f + ((djFilterX - 0.55f) / 0.45f) * 0.13f
+                            hpOutL = hpAlpha * (hpOutL + outL - hpPrevInL); hpPrevInL = outL; outL = hpOutL
+                            hpOutR = hpAlpha * (hpOutR + outR - hpPrevInR); hpPrevInR = outR; outR = hpOutR
+                        }
+                    }
+
+                    // Lo-Fi Tape Warmth + Master Limiting
+                    if (tapeWarmth > 0.01f) {
+                        outL += tapeWarmth * 0.18f * outL * outL
+                        outR += tapeWarmth * 0.18f * outR * outR
+                    }
+                    outL = tanh(outL.toDouble()).toFloat()
+                    outR = tanh(outR.toDouble()).toFloat()
+
                     peak = max(peak, max(abs(outL), abs(outR)))
                     pcmOut[i * 2] = (outL * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                     pcmOut[i * 2 + 1] = (outR * 32767f).toInt().coerceIn(-32768, 32767).toShort()
@@ -150,21 +223,23 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
         if (melIdx in 0..11) triggerScalePad(melIdx, 0.78f)
     }
 
+    fun setCustomBuffer(patchId: String, buf: FloatArray) { buffers[patchId] = buf }
+
     fun triggerOneShot(patchId: String, volume: Float = 0.9f) {
         val buf = buffers[patchId] ?: return
-        val isBass = patchId.contains("kick") || patchId.contains("bass")
+        val isKick = patchId.contains("kick")
+        if (isKick && sidechainPump > 0.02f) sidechainEnv = (1f - sidechainPump * 0.72f).coerceIn(0.25f, 1f)
+        val isBass = isKick || patchId.contains("bass")
         val pan = when {
-            isBass || patchId.contains("snare") -> 0f
-            patchId.contains("clap") -> -0.25f
-            patchId.contains("hh") -> 0.35f
-            patchId.contains("synth") -> -0.30f
-            patchId.contains("pluck") -> 0.30f
-            else -> -0.15f
+            isBass || patchId.contains("snare") -> 0f; patchId.contains("clap") -> -0.25f
+            patchId.contains("hh") -> 0.35f; patchId.contains("synth") -> -0.30f
+            patchId.contains("pluck") -> 0.30f; patchId.startsWith("mic_") -> 0f; else -> -0.15f
         }
         val echoSend = when { isBass || patchId.contains("hh") -> 0f; patchId.contains("snare") || patchId.contains("clap") -> 0.35f; else -> 0.85f }
         synchronized(voiceLock) {
             val target = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.position } ?: voices[0]
-            target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan; target.isBass = isBass; target.echoSend = echoSend; target.active = true
+            target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan
+            target.isBass = isBass; target.isKick = isKick; target.echoSend = echoSend; target.active = true
         }
     }
 
@@ -174,8 +249,13 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
         val pan = if (padIndex < 4) -0.18f else 0.24f
         synchronized(voiceLock) {
             val target = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.position } ?: voices[0]
-            target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan; target.isBass = false; target.echoSend = 0.9f; target.active = true
+            target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan
+            target.isBass = false; target.isKick = false; target.echoSend = 0.9f; target.active = true
         }
+    }
+
+    fun setDjFx(active: Boolean, xFilter: Float, yStutter: Float, tapeStop: Boolean) {
+        djFxActive = active; djFilterX = xFilter.coerceIn(0f, 1f); djStutterY = yStutter.coerceIn(0f, 1f); djTapeStop = tapeStop
     }
 
     fun updateSequencerProject(project: BeatProject, loop: Boolean) {
@@ -183,6 +263,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
         if (!project.songChainMode) activePatternIndex = project.activePatternIndex
         songChainMode = project.songChainMode; currentRootHz = project.genre.rootMidiHz
         swingPercent = project.swingPercent.coerceIn(0, 45); echoMix = project.echoMix.coerceIn(0f, 0.6f)
+        sidechainPump = project.sidechainPump.coerceIn(0f, 1f); tapeWarmth = project.tapeWarmth.coerceIn(0f, 1f)
     }
 
     fun setLowLatencyMode(enabled: Boolean) { if (lowLatencyMode != enabled) { lowLatencyMode = enabled; restartRequested = true } }
