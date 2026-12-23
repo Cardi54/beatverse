@@ -10,7 +10,11 @@ enum class MusicGenre(val title: String, val accentHex: Long, val defaultBpm: In
     AMBIENT("Ambient", 0xFF4CC9F0, 76, 196.00f),
     SYNTHWAVE("Synthwave", 0xFFB5179E, 110, 220.00f),
     CINEMATIC("Cinematic", 0xFFFF9E00, 95, 146.83f),
-    EXPERIMENTAL("Experimental", 0xFF06D6A0, 118, 185.00f)
+    EXPERIMENTAL("Experimental", 0xFF06D6A0, 118, 185.00f),
+    AFROBEAT("Afrobeat", 0xFFFFB703, 104, 164.81f),
+    PHONK("Phonk", 0xFFE63946, 132, 138.59f),
+    REGGAETON("Reggaeton", 0xFFFB5607, 96, 146.83f),
+    ANATOLIAN("Anatolian", 0xFF2EC4B6, 102, 220.00f)
 }
 
 enum class InstrumentRole(val label: String, val shortCode: String) {
@@ -19,8 +23,12 @@ enum class InstrumentRole(val label: String, val shortCode: String) {
 }
 
 enum class SynthType {
-    KICK_PUNCH, KICK_808, SNARE_CRISP, SNARE_LOFI, HIHAT_CLOSED, HIHAT_OPEN, CLAP,
-    BASS_SUB, BASS_REESE, SYNTH_SAW, SYNTH_WARM, PLUCK_BELL, ARP_CHIP, FX_RISER, FX_VINYL, FX_CINEMATIC
+    KICK_PUNCH, KICK_808, SNARE_CRISP, SNARE_LOFI, RIMSHOT, HIHAT_CLOSED, HIHAT_OPEN, SHAKER,
+    CLAP, TOM_PERC, DARBUKA_DUM, DARBUKA_TEK, COWBELL_PHONK,
+    BASS_SUB, BASS_REESE, BASS_ACID,
+    SYNTH_SAW, SYNTH_WARM, SYNTH_SUPERSAW, EP_RHODES, STRINGS_ENSEMBLE, BRASS_CINEMATIC,
+    PLUCK_BELL, PLUCK_GUITAR, OUD_PLUCK, MARIMBA_FM, ARP_CHIP,
+    FX_RISER, FX_VINYL, FX_CINEMATIC
 }
 
 data class SoundPatch(

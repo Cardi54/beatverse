@@ -9,11 +9,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BeatVerseFullSuiteTest {
-    @Test fun all_80_synthesized_patches_are_valid() {
-        assertEquals(80, PresetLibrary.allPatches.size)
+    @Test fun all_168_synthesized_patches_are_valid() {
+        assertEquals(168, PresetLibrary.allPatches.size)
         PresetLibrary.allPatches.forEach { p ->
             val buf = SoundSynthesizer.generatePatchBuffer(p)
-            assertTrue(buf.isNotEmpty() && buf.all { !it.isNaN() && it in -1f..1f })
+            assertTrue("${p.id} gecersiz", buf.isNotEmpty() && buf.all { !it.isNaN() && it in -1f..1f })
         }
     }
     @Test fun smart_chord_and_scale_buffers_synthesize_cleanly() {
@@ -25,7 +25,7 @@ class BeatVerseFullSuiteTest {
         }
     }
     @Test fun project_mapper_preserves_abcd_patterns_and_fx() {
-        val orig = PresetLibrary.createDefaultProject(MusicGenre.SYNTHWAVE, "Test").copy(songChainMode = true, swingPercent = 24, echoMix = 0.35f)
+        val orig = PresetLibrary.createDefaultProject(MusicGenre.ANATOLIAN, "Test").copy(songChainMode = true, swingPercent = 24, echoMix = 0.35f)
         val restored = ProjectMapper.toDomain(ProjectMapper.toEntity(orig))
         assertEquals(4, restored.patterns.size); assertTrue(restored.songChainMode)
         assertEquals(24, restored.swingPercent); assertEquals(0.35f, restored.echoMix, 0.01f)

@@ -13,38 +13,65 @@ object PresetLibrary {
     val allPatches: List<SoundPatch> = MusicGenre.entries.flatMap { genre ->
         val g = genre.name.lowercase()
         val bassFreq = when (genre) {
-            MusicGenre.TRAP, MusicGenre.DRILL -> 49f
-            MusicGenre.LO_FI, MusicGenre.HIP_HOP -> 55f
-            MusicGenre.HOUSE, MusicGenre.ELECTRONIC -> 65f
-            MusicGenre.SYNTHWAVE -> 58f
+            MusicGenre.TRAP, MusicGenre.DRILL, MusicGenre.PHONK -> 49f
+            MusicGenre.LO_FI, MusicGenre.HIP_HOP, MusicGenre.REGGAETON -> 55f
+            MusicGenre.HOUSE, MusicGenre.ELECTRONIC, MusicGenre.AFROBEAT -> 65f
+            MusicGenre.SYNTHWAVE, MusicGenre.ANATOLIAN -> 58f
             MusicGenre.AMBIENT, MusicGenre.CINEMATIC -> 44f
             MusicGenre.EXPERIMENTAL -> 73f
         }
         val leadFreq = bassFreq * 4f
+        val percPatch = when (genre) {
+            MusicGenre.ANATOLIAN -> SoundPatch("${g}_perc", "Anatolian Darbuka Düm", genre, InstrumentRole.SNARE, SynthType.DARBUKA_DUM, 115f, 240f, 0.7f)
+            MusicGenre.PHONK -> SoundPatch("${g}_perc", "Phonk 808 Cowbell", genre, InstrumentRole.PLUCK, SynthType.COWBELL_PHONK, 540f, 210f, 0.8f)
+            MusicGenre.AFROBEAT, MusicGenre.REGGAETON -> SoundPatch("${g}_perc", "${genre.title} Rimshot", genre, InstrumentRole.SNARE, SynthType.RIMSHOT, 480f, 110f, 0.8f)
+            else -> SoundPatch("${g}_perc", "${genre.title} Tom Perc", genre, InstrumentRole.SNARE, SynthType.TOM_PERC, 130f, 200f, 0.6f)
+        }
+        val secondMelody = when (genre) {
+            MusicGenre.ANATOLIAN -> SoundPatch("${g}_lead2", "Anatolian Ud Pluck", genre, InstrumentRole.PLUCK, SynthType.OUD_PLUCK, leadFreq * 1.25f, 520f, 0.7f)
+            MusicGenre.AFROBEAT -> SoundPatch("${g}_lead2", "Afro Kalimba FM", genre, InstrumentRole.PLUCK, SynthType.MARIMBA_FM, leadFreq * 1.5f, 340f, 0.7f)
+            MusicGenre.LO_FI, MusicGenre.HIP_HOP -> SoundPatch("${g}_lead2", "${genre.title} Rhodes EP", genre, InstrumentRole.SYNTH, SynthType.EP_RHODES, leadFreq, 560f, 0.6f)
+            MusicGenre.CINEMATIC, MusicGenre.AMBIENT -> SoundPatch("${g}_lead2", "${genre.title} Brass", genre, InstrumentRole.SYNTH, SynthType.BRASS_CINEMATIC, leadFreq * 0.75f, 650f, 0.6f)
+            else -> SoundPatch("${g}_lead2", "${genre.title} Guitar", genre, InstrumentRole.PLUCK, SynthType.PLUCK_GUITAR, leadFreq, 480f, 0.7f)
+        }
+        val mainSynth = when (genre) {
+            MusicGenre.LO_FI, MusicGenre.HIP_HOP -> SynthType.EP_RHODES
+            MusicGenre.CINEMATIC, MusicGenre.AMBIENT -> SynthType.STRINGS_ENSEMBLE
+            MusicGenre.HOUSE, MusicGenre.ELECTRONIC, MusicGenre.SYNTHWAVE -> SynthType.SYNTH_SUPERSAW
+            else -> SynthType.SYNTH_WARM
+        }
+        val mainBass = when (genre) {
+            MusicGenre.HOUSE, MusicGenre.ELECTRONIC -> SynthType.BASS_ACID
+            MusicGenre.DRILL, MusicGenre.SYNTHWAVE, MusicGenre.PHONK -> SynthType.BASS_REESE
+            else -> SynthType.BASS_SUB
+        }
         listOf(
             SoundPatch("${g}_kick", "${genre.title} Kick", genre, InstrumentRole.KICK,
-                if (genre in listOf(MusicGenre.TRAP, MusicGenre.DRILL, MusicGenre.HIP_HOP)) SynthType.KICK_808 else SynthType.KICK_PUNCH,
-                if (genre == MusicGenre.LO_FI) 52f else 58f, if (genre == MusicGenre.TRAP) 380f else 220f, 0.7f),
+                if (genre in listOf(MusicGenre.TRAP, MusicGenre.DRILL, MusicGenre.HIP_HOP, MusicGenre.PHONK)) SynthType.KICK_808 else SynthType.KICK_PUNCH,
+                if (genre == MusicGenre.LO_FI) 52f else 58f, if (genre == MusicGenre.TRAP || genre == MusicGenre.PHONK) 380f else 230f, 0.7f),
             SoundPatch("${g}_snare", "${genre.title} Snare", genre, InstrumentRole.SNARE,
-                if (genre in listOf(MusicGenre.LO_FI, MusicGenre.AMBIENT)) SynthType.SNARE_LOFI else SynthType.SNARE_CRISP,
-                185f, 170f, if (genre == MusicGenre.LO_FI) 0.35f else 0.75f),
+                when (genre) {
+                    MusicGenre.ANATOLIAN -> SynthType.DARBUKA_TEK
+                    MusicGenre.LO_FI, MusicGenre.AMBIENT -> SynthType.SNARE_LOFI
+                    else -> SynthType.SNARE_CRISP
+                }, 185f, 175f, if (genre == MusicGenre.LO_FI) 0.35f else 0.75f),
             SoundPatch("${g}_hh", "${genre.title} Hi-Hat", genre, InstrumentRole.HI_HAT,
                 if (genre == MusicGenre.HOUSE) SynthType.HIHAT_OPEN else SynthType.HIHAT_CLOSED,
                 7200f, if (genre == MusicGenre.HOUSE) 160f else 65f, 0.8f),
             SoundPatch("${g}_clap", "${genre.title} Clap", genre, InstrumentRole.CLAP, SynthType.CLAP, 1200f, 190f, 0.7f),
-            SoundPatch("${g}_bass", "${genre.title} Bass", genre, InstrumentRole.BASS,
-                if (genre in listOf(MusicGenre.DRILL, MusicGenre.SYNTHWAVE, MusicGenre.ELECTRONIC)) SynthType.BASS_REESE else SynthType.BASS_SUB,
-                bassFreq, 340f, 0.55f),
-            SoundPatch("${g}_synth", "${genre.title} Synth", genre, InstrumentRole.SYNTH,
-                if (genre in listOf(MusicGenre.LO_FI, MusicGenre.AMBIENT, MusicGenre.CINEMATIC)) SynthType.SYNTH_WARM else SynthType.SYNTH_SAW,
-                leadFreq, 420f, 0.65f),
+            SoundPatch("${g}_shaker", "${genre.title} Shaker", genre, InstrumentRole.HI_HAT, SynthType.SHAKER, 4800f, 110f, 0.7f),
+            percPatch,
+            SoundPatch("${g}_bass", "${genre.title} Bass", genre, InstrumentRole.BASS, mainBass, bassFreq, 340f, 0.55f),
+            SoundPatch("${g}_acid", "${genre.title} Acid Bass", genre, InstrumentRole.BASS, SynthType.BASS_ACID, bassFreq * 1.25f, 300f, 0.75f),
+            SoundPatch("${g}_synth", "${genre.title} Synth", genre, InstrumentRole.SYNTH, mainSynth, leadFreq, 460f, 0.65f),
             SoundPatch("${g}_pluck", "${genre.title} Pluck", genre, InstrumentRole.PLUCK,
                 if (genre == MusicGenre.EXPERIMENTAL || genre == MusicGenre.ELECTRONIC) SynthType.ARP_CHIP else SynthType.PLUCK_BELL,
-                leadFreq * 1.5f, 280f, 0.75f),
+                leadFreq * 1.5f, 290f, 0.75f),
+            secondMelody,
             SoundPatch("${g}_fx", "${genre.title} Atmosfer", genre, InstrumentRole.FX,
                 when (genre) {
                     MusicGenre.LO_FI, MusicGenre.HIP_HOP -> SynthType.FX_VINYL
-                    MusicGenre.CINEMATIC, MusicGenre.AMBIENT -> SynthType.FX_CINEMATIC
+                    MusicGenre.CINEMATIC, MusicGenre.AMBIENT, MusicGenre.ANATOLIAN -> SynthType.FX_CINEMATIC
                     else -> SynthType.FX_RISER
                 }, 330f, 650f, 0.5f)
         )
@@ -57,11 +84,15 @@ object PresetLibrary {
         val g = genre.name.lowercase()
         val baseKick = when (genre) {
             MusicGenre.HOUSE, MusicGenre.ELECTRONIC -> listOf(true,false,false,false, true,false,false,false, true,false,false,false, true,false,false,false)
-            MusicGenre.TRAP, MusicGenre.DRILL -> listOf(true,false,false,true, false,false,false,false, false,false,true,false, false,false,false,false)
+            MusicGenre.REGGAETON -> listOf(true,false,false,false, true,false,false,false, true,false,false,false, true,false,false,false)
+            MusicGenre.AFROBEAT -> listOf(true,false,false,false, false,false,true,false, false,false,true,false, false,false,false,false)
+            MusicGenre.TRAP, MusicGenre.DRILL, MusicGenre.PHONK -> listOf(true,false,false,true, false,false,false,false, false,false,true,false, false,false,false,false)
             else -> listOf(true,false,false,false, false,false,true,false, true,false,false,false, false,false,false,false)
         }
-        val baseSnare = listOf(false,false,false,false, true,false,false,false, false,false,false,false, true,false,false,false)
-        val baseHh = if (genre == MusicGenre.TRAP || genre == MusicGenre.DRILL) {
+        val baseSnare = if (genre == MusicGenre.REGGAETON) {
+            listOf(false,false,false,true, false,false,true,false, false,false,false,true, false,false,true,false)
+        } else listOf(false,false,false,false, true,false,false,false, false,false,false,false, true,false,false,false)
+        val baseHh = if (genre in listOf(MusicGenre.TRAP, MusicGenre.DRILL, MusicGenre.PHONK)) {
             listOf(true,false,true,true, true,false,true,false, true,true,true,false, true,false,true,true)
         } else listOf(true,false,true,false, true,false,true,false, true,false,true,false, true,false,true,false)
         val baseBass = listOf(true,false,false,false, false,false,true,false, false,false,true,false, false,false,false,false)
@@ -74,7 +105,7 @@ object PresetLibrary {
                 TrackState(InstrumentRole.CLAP, "${g}_clap", clap, volume = 0.7f),
                 TrackState(InstrumentRole.BASS, "${g}_bass", bass, volume = 0.8f),
                 TrackState(InstrumentRole.SYNTH, "${g}_synth", List(16) { it == 0 || it == 8 }, volume = 0.6f),
-                TrackState(InstrumentRole.PLUCK, "${g}_pluck", listOf(true,false,false,true, false,false,true,false, false,true,false,false, true,false,false,false), volume = 0.65f),
+                TrackState(InstrumentRole.PLUCK, "${g}_lead2", listOf(true,false,false,true, false,false,true,false, false,true,false,false, true,false,false,false), volume = 0.65f),
                 TrackState(InstrumentRole.FX, "${g}_fx", List(16) { fxOnStart && it == 0 }, volume = 0.55f)
             )
 
@@ -103,33 +134,43 @@ object PresetLibrary {
                 InstrumentRole.HI_HAT to listOf(true,true,true,false,true,false,true,true,true,false,true,true,true,false,true,false),
                 InstrumentRole.CLAP to listOf(false,false,false,false,false,false,false,false,true,false,false,false,false,false,true,false)),
             mapOf(InstrumentRole.KICK to "trap_kick", InstrumentRole.SNARE to "trap_snare", InstrumentRole.HI_HAT to "trap_hh", InstrumentRole.CLAP to "trap_clap")),
-        PlaygroundPreset("pg_drum_house", "4/4 Kulüp Ritmi", MusicGenre.HOUSE, "Davul",
-            mapOf(InstrumentRole.KICK to listOf(true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false),
-                InstrumentRole.SNARE to List(16) { false },
-                InstrumentRole.HI_HAT to listOf(false,false,true,false,false,false,true,false,false,false,true,false,false,false,true,false),
+        PlaygroundPreset("pg_drum_anatolian", "Anadolu Darbuka", MusicGenre.ANATOLIAN, "Davul",
+            mapOf(InstrumentRole.KICK to listOf(true,false,false,false,false,false,true,false,true,false,false,false,false,false,false,false),
+                InstrumentRole.SNARE to listOf(false,false,true,false,true,false,false,false,false,false,true,false,true,false,true,false),
+                InstrumentRole.HI_HAT to listOf(true,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false),
                 InstrumentRole.CLAP to listOf(false,false,false,false,true,false,false,false,false,false,false,false,true,false,false,false)),
-            mapOf(InstrumentRole.KICK to "house_kick", InstrumentRole.HI_HAT to "house_hh", InstrumentRole.CLAP to "house_clap")),
+            mapOf(InstrumentRole.KICK to "anatolian_kick", InstrumentRole.SNARE to "anatolian_snare", InstrumentRole.HI_HAT to "anatolian_shaker", InstrumentRole.CLAP to "anatolian_perc")),
+        PlaygroundPreset("pg_drum_reggaeton", "Dembow Ritim", MusicGenre.REGGAETON, "Davul",
+            mapOf(InstrumentRole.KICK to listOf(true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false),
+                InstrumentRole.SNARE to listOf(false,false,false,true,false,false,true,false,false,false,false,true,false,false,true,false),
+                InstrumentRole.HI_HAT to listOf(true,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false),
+                InstrumentRole.CLAP to List(16) { false }),
+            mapOf(InstrumentRole.KICK to "reggaeton_kick", InstrumentRole.SNARE to "reggaeton_perc", InstrumentRole.HI_HAT to "reggaeton_shaker")),
         PlaygroundPreset("pg_bass_sub", "Derin Sub Bass", MusicGenre.HIP_HOP, "Bass",
             mapOf(InstrumentRole.BASS to listOf(true,false,false,false,false,false,true,false,true,false,false,false,false,true,false,false)),
             mapOf(InstrumentRole.BASS to "hip_hop_bass")),
-        PlaygroundPreset("pg_bass_synthwave", "Retro Rolling Bass", MusicGenre.SYNTHWAVE, "Bass",
-            mapOf(InstrumentRole.BASS to listOf(true,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false)),
-            mapOf(InstrumentRole.BASS to "synthwave_bass")),
-        PlaygroundPreset("pg_bass_drill", "Drill Glide Bass", MusicGenre.DRILL, "Bass",
-            mapOf(InstrumentRole.BASS to listOf(true,false,false,true,false,false,false,true,false,false,true,false,false,false,true,false)),
-            mapOf(InstrumentRole.BASS to "drill_bass")),
-        PlaygroundPreset("pg_mel_lofi", "Sıcak Lo-Fi Akor", MusicGenre.LO_FI, "Melodi",
+        PlaygroundPreset("pg_bass_acid", "Acid 303 Groove", MusicGenre.HOUSE, "Bass",
+            mapOf(InstrumentRole.BASS to listOf(true,false,true,false,false,true,true,false,true,false,false,true,false,true,false,true)),
+            mapOf(InstrumentRole.BASS to "house_acid")),
+        PlaygroundPreset("pg_bass_phonk", "Phonk Reese Bass", MusicGenre.PHONK, "Bass",
+            mapOf(InstrumentRole.BASS to listOf(true,false,false,true,false,false,true,false,false,true,false,false,true,false,false,false)),
+            mapOf(InstrumentRole.BASS to "phonk_bass")),
+        PlaygroundPreset("pg_mel_rhodes", "Sıcak Rhodes Akor", MusicGenre.LO_FI, "Melodi",
             mapOf(InstrumentRole.SYNTH to listOf(true,false,false,false,false,false,false,false,true,false,false,false,false,false,false,false),
                 InstrumentRole.PLUCK to listOf(false,false,true,false,false,true,false,false,false,false,true,false,false,true,false,false)),
-            mapOf(InstrumentRole.SYNTH to "lo_fi_synth", InstrumentRole.PLUCK to "lo_fi_pluck")),
-        PlaygroundPreset("pg_mel_electro", "Neon Arpeggio", MusicGenre.ELECTRONIC, "Melodi",
+            mapOf(InstrumentRole.SYNTH to "lo_fi_synth", InstrumentRole.PLUCK to "lo_fi_lead2")),
+        PlaygroundPreset("pg_mel_oud", "Anadolu Ud & Yaylı", MusicGenre.ANATOLIAN, "Melodi",
+            mapOf(InstrumentRole.SYNTH to listOf(true,false,false,false,false,false,false,false,true,false,false,false,false,false,false,false),
+                InstrumentRole.PLUCK to listOf(true,false,false,true,false,false,true,false,false,true,false,false,true,false,true,false)),
+            mapOf(InstrumentRole.SYNTH to "anatolian_synth", InstrumentRole.PLUCK to "anatolian_lead2")),
+        PlaygroundPreset("pg_mel_phonk", "Phonk Cowbell Melodi", MusicGenre.PHONK, "Melodi",
             mapOf(InstrumentRole.SYNTH to listOf(true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false),
-                InstrumentRole.PLUCK to listOf(true,false,true,true,false,true,true,false,true,false,true,true,false,true,false,true)),
-            mapOf(InstrumentRole.SYNTH to "electronic_synth", InstrumentRole.PLUCK to "electronic_pluck")),
+                InstrumentRole.PLUCK to listOf(true,false,true,false,false,true,true,false,true,false,true,false,false,true,false,true)),
+            mapOf(InstrumentRole.SYNTH to "phonk_synth", InstrumentRole.PLUCK to "phonk_perc")),
         PlaygroundPreset("pg_fx_vinyl", "Vinil Çıtırtısı", MusicGenre.LO_FI, "Atmosfer",
             mapOf(InstrumentRole.FX to listOf(true,false,false,false,false,false,false,false,true,false,false,false,false,false,false,false)),
             mapOf(InstrumentRole.FX to "lo_fi_fx")),
-        PlaygroundPreset("pg_fx_cinematic", "Sinematik Yükseliş", MusicGenre.CINEMATIC, "Atmosfer",
+        PlaygroundPreset("pg_fx_cinematic", "Sinematik Brass & Doku", MusicGenre.CINEMATIC, "Atmosfer",
             mapOf(InstrumentRole.FX to listOf(true,false,false,false,false,false,false,false,false,false,false,false,true,false,false,false)),
             mapOf(InstrumentRole.FX to "cinematic_fx"))
     )

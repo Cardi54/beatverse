@@ -96,17 +96,40 @@ fun MusicPlaygroundScreen(
 fun MusicLibraryScreen(onPreviewPatch: (SoundPatch) -> Unit, onAssignPatch: (SoundPatch) -> Unit, onLoadGenreTemplate: (MusicGenre) -> Unit) {
     val s = LocalStrings.current
     var selectedGenre by remember { mutableStateOf(MusicGenre.HIP_HOP) }
-    val patches = remember(selectedGenre) { PresetLibrary.patchesForGenre(selectedGenre) }
+    var roleFilterIdx by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Davul, 2: Bass, 3: Melodi/Synth, 4: FX
+    val roleLabels = remember(s.lang) {
+        if (s.lang == AppLang.EN) listOf("All", "Drums", "Bass", "Melody", "FX")
+        else listOf("Tümü", "Davul", "Bass", "Melodi", "FX")
+    }
+    val patches = remember(selectedGenre, roleFilterIdx) {
+        PresetLibrary.patchesForGenre(selectedGenre).filter { p ->
+            when (roleFilterIdx) {
+                1 -> p.role in listOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)
+                2 -> p.role == InstrumentRole.BASS
+                3 -> p.role in listOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK)
+                4 -> p.role == InstrumentRole.FX
+                else -> true
+            }
+        }
+    }
     val accent = Color(selectedGenre.accentHex)
 
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(s.libraryTitle, style = MaterialTheme.typography.headlineMedium)
-        Text(s.librarySub, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        Text(
+            if (s.lang == AppLang.EN) "14 genres • 168 original royalty-free DSP sounds" else "14 müzik türü • 168 özgün telifsiz CC0 DSP sesi",
+            style = MaterialTheme.typography.bodyMedium, color = TextSecondary
+        )
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MusicGenre.entries.forEach { genre ->
                 val col = Color(genre.accentHex)
                 FilterChip(selected = genre == selectedGenre, onClick = { selectedGenre = genre }, label = { Text(genre.title) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = col.copy(alpha = 0.25f), selectedLabelColor = col))
+            }
+        }
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            roleLabels.forEachIndexed { idx, label ->
+                FilterChip(selected = roleFilterIdx == idx, onClick = { roleFilterIdx = idx }, label = { Text(label) })
             }
         }
         NeonCard(glowColor = accent, onClick = { onLoadGenreTemplate(selectedGenre) }) {
