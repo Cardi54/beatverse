@@ -32,7 +32,7 @@ abstract class BeatVerseDatabase : RoomDatabase() {
     companion object {
         @Volatile private var instance: BeatVerseDatabase? = null
         fun get(context: Context): BeatVerseDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, BeatVerseDatabase::class.java, "beatverse.db")
+            instance ?: Room.databaseBuilder(context.applicationContext, BeatVerseDatabase::class.java, "ritmixa.db")
                 .build().also { instance = it }
         }
     }
@@ -69,7 +69,7 @@ object ProjectMapper {
         }
         return ProjectEntity(p.id, p.name, p.genre.name, p.bpm, rootObj.toString(), metaObj.toString(), p.visualizerStyle.ordinal, System.currentTimeMillis())
     }
-    fun toDomain(e: ProjectEntity): BeatProject {
+    fun toDomain(e: ProjectEntity): BeatProject = runCatching {
         val genre = runCatching { MusicGenre.valueOf(e.genreName) }.getOrDefault(MusicGenre.LO_FI)
         val trimmed = e.tracksJson.trim()
         val patterns: List<BeatPattern>; var activeIdx = 0; var chainMode = false
@@ -90,30 +90,33 @@ object ProjectMapper {
         val cover = CoverDesign(cObj.optString("title", e.name), cObj.optString("collection", genre.title),
             cObj.optInt("styleIndex", 0), cObj.optInt("paletteIndex", 0), cObj.optInt("emblemIndex", 0))
         val viz = VisualizerStyle.entries.getOrElse(e.visualizerIndex) { VisualizerStyle.NEON_WAVES }
-        return BeatProject(e.id, e.name, genre, e.bpm, patterns, activeIdx, chainMode, cover, viz,
+        BeatProject(e.id, e.name, genre, e.bpm, patterns, activeIdx, chainMode, cover, viz,
             cObj.optInt("swingPercent", 12), cObj.optDouble("echoMix", 0.22).toFloat(),
             cObj.optDouble("sidechainPump", 0.25).toFloat(), cObj.optDouble("tapeWarmth", 0.18).toFloat(), e.updatedAt)
+    }.getOrElse {
+        PresetLibrary.createDefaultProject(MusicGenre.LO_FI, e.name).copy(id = e.id)
     }
 }
 
 data class UserProfileState(
-    val producerName: String = "Beat Üreticisi", val xp: Int = 0, val level: Int = 1,
+    val producerName: String = "Ritmixa Prodüktörü", val xp: Int = 0, val level: Int = 1,
     val selectedThemeId: String = "cyber_neon", val lowLatencyAudio: Boolean = true,
     val hapticFeedback: Boolean = true, val beatsCreatedCount: Int = 0, val exportsCount: Int = 0,
     val lofi90Done: Boolean = false, val genresExplored: Set<String> = setOf("LO_FI"),
-    val appLang: AppLang = AppLang.TR, val langSelected: Boolean = false
+    val appLang: AppLang = AppLang.TR, val langSelected: Boolean = false,
+    val streakDays: Int = 1, val lastActiveDay: Long = 0L
 ) {
     val xpInCurrentLevel: Int get() = xp % 200
     val quests: List<DailyQuest> get() = if (appLang == AppLang.EN) listOf(
         DailyQuest("q_lofi90", "Lo-Fi Master", "Create & save a 90 BPM Lo-Fi beat.", 80, 1, if (lofi90Done) 1 else 0, lofi90Done),
         DailyQuest("q_builder", "Beat Architect", "Save a total of 3 beat projects.", 100, 3, beatsCreatedCount.coerceAtMost(3), beatsCreatedCount >= 3),
         DailyQuest("q_explorer", "Genre Explorer", "Explore at least 3 music genres.", 75, 3, genresExplored.size.coerceAtMost(3), genresExplored.size >= 3),
-        DailyQuest("q_exporter", "Stage Ready", "Export a track as WAV.", 90, 1, exportsCount.coerceAtMost(1), exportsCount >= 1)
+        DailyQuest("q_exporter", "Stage Ready", "Export a track as WAV or Reels MP4.", 90, 1, exportsCount.coerceAtMost(1), exportsCount >= 1)
     ) else listOf(
         DailyQuest("q_lofi90", "Lo-Fi Ustası", "90 BPM hızında bir Lo-Fi beat oluştur ve kaydet.", 80, 1, if (lofi90Done) 1 else 0, lofi90Done),
         DailyQuest("q_builder", "Ritim Mimarı", "Toplam 3 beat projesi kaydet.", 100, 3, beatsCreatedCount.coerceAtMost(3), beatsCreatedCount >= 3),
         DailyQuest("q_explorer", "Tür Kaşifi", "En az 3 farklı müzik türünü keşfet.", 75, 3, genresExplored.size.coerceAtMost(3), genresExplored.size >= 3),
-        DailyQuest("q_exporter", "Sahneye Hazır", "Bir parça WAV olarak dışa aktar.", 90, 1, exportsCount.coerceAtMost(1), exportsCount >= 1)
+        DailyQuest("q_exporter", "Sahneye Hazır", "Bir parça WAV veya Reels MP4 dışa aktar.", 90, 1, exportsCount.coerceAtMost(1), exportsCount >= 1)
     )
     val badges: List<AchievementBadge> get() = if (appLang == AppLang.EN) listOf(
         AchievementBadge("b_first", "First Spark", "Saved your first beat", beatsCreatedCount >= 1),
@@ -130,10 +133,21 @@ data class UserProfileState(
 
 class BeatVerseRepository(context: Context) {
     private val dao = BeatVerseDatabase.get(context).projectDao()
-    private val prefs = context.getSharedPreferences("beatverse_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("ritmixa_prefs", Context.MODE_PRIVATE)
     private val _profile = MutableStateFlow(loadProfile())
     val profile: StateFlow<UserProfileState> = _profile.asStateFlow()
     val projects: Flow<List<BeatProject>> = dao.observeAll().map { it.map(ProjectMapper::toDomain) }
+
+    init { refreshStreak() }
+
+    private fun refreshStreak() {
+        val today = System.currentTimeMillis() / 86_400_000L
+        val last = _profile.value.lastActiveDay
+        if (last != today) {
+            val nextStreak = if (last == today - 1L) _profile.value.streakDays + 1 else 1
+            updateProfile { it.copy(streakDays = nextStreak, lastActiveDay = today) }
+        }
+    }
 
     suspend fun saveProject(project: BeatProject): Long {
         val savedId = dao.upsert(ProjectMapper.toEntity(project))
@@ -175,8 +189,8 @@ class BeatVerseRepository(context: Context) {
 
     fun setLanguage(lang: AppLang) {
         updateProfile {
-            val defaultName = if (it.producerName == "Beat Üreticisi" && lang == AppLang.EN) "Beat Producer"
-            else if (it.producerName == "Beat Producer" && lang == AppLang.TR) "Beat Üreticisi"
+            val defaultName = if (it.producerName == "Ritmixa Prodüktörü" && lang == AppLang.EN) "Ritmixa Producer"
+            else if (it.producerName == "Ritmixa Producer" && lang == AppLang.TR) "Ritmixa Prodüktörü"
             else it.producerName
             it.copy(appLang = lang, langSelected = true, producerName = defaultName)
         }
@@ -184,7 +198,7 @@ class BeatVerseRepository(context: Context) {
 
     fun updateSettings(name: String, lowLatency: Boolean, haptic: Boolean, lang: AppLang) {
         updateProfile {
-            it.copy(producerName = name.ifBlank { if (lang == AppLang.EN) "Beat Producer" else "Beat Üreticisi" },
+            it.copy(producerName = name.ifBlank { if (lang == AppLang.EN) "Ritmixa Producer" else "Ritmixa Prodüktörü" },
                 lowLatencyAudio = lowLatency, hapticFeedback = haptic, appLang = lang, langSelected = true)
         }
     }
@@ -197,19 +211,21 @@ class BeatVerseRepository(context: Context) {
             .putBoolean("haptic", u.hapticFeedback).putInt("beats_count", u.beatsCreatedCount)
             .putInt("exports_count", u.exportsCount).putBoolean("lofi90", u.lofi90Done)
             .putStringSet("genres", u.genresExplored).putString("app_lang", u.appLang.code)
-            .putBoolean("lang_selected", u.langSelected).apply()
+            .putBoolean("lang_selected", u.langSelected).putInt("streak_days", u.streakDays)
+            .putLong("last_day", u.lastActiveDay).apply()
     }
 
     private fun loadProfile(): UserProfileState {
         val langCode = prefs.getString("app_lang", "tr") ?: "tr"
         val lang = if (langCode == "en") AppLang.EN else AppLang.TR
         return UserProfileState(
-            prefs.getString("name", if (lang == AppLang.EN) "Beat Producer" else "Beat Üreticisi") ?: "Beat Üreticisi",
+            prefs.getString("name", if (lang == AppLang.EN) "Ritmixa Producer" else "Ritmixa Prodüktörü") ?: "Ritmixa Prodüktörü",
             prefs.getInt("xp", 0), prefs.getInt("level", 1),
             prefs.getString("theme", "cyber_neon") ?: "cyber_neon", prefs.getBoolean("low_latency", true),
             prefs.getBoolean("haptic", true), prefs.getInt("beats_count", 0), prefs.getInt("exports_count", 0),
             prefs.getBoolean("lofi90", false), prefs.getStringSet("genres", setOf("LO_FI")) ?: setOf("LO_FI"),
-            lang, prefs.getBoolean("lang_selected", false)
+            lang, prefs.getBoolean("lang_selected", false),
+            prefs.getInt("streak_days", 1), prefs.getLong("last_day", 0L)
         )
     }
 }

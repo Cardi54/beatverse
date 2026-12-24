@@ -8,7 +8,7 @@ android {
     namespace = "com.beatverse.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.beatverse.app"
+        applicationId = "com.ritmixa.app"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

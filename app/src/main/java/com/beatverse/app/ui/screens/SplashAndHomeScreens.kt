@@ -34,22 +34,17 @@ fun SplashScreen(onFinished: () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "splash")
     val scale by pulse.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "scale")
     LaunchedEffect(Unit) { delay(950); onFinished() }
-    Box(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(BgDeep, Color(0xFF150E2E), BgDeep))),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(BgDeep, Color(0xFF150E2E), BgDeep))), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(250.dp)) {
             drawCircle(NeonPurple.copy(alpha = 0.25f), radius = size.minDimension * 0.48f * scale, style = Stroke(4f))
             drawCircle(NeonCyan.copy(alpha = 0.35f), radius = size.minDimension * 0.34f / scale, style = Stroke(3f))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier.size(84.dp).scale(scale).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(NeonPurple, NeonBlue, NeonCyan))),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White, modifier = Modifier.size(44.dp)) }
+            Box(modifier = Modifier.size(84.dp).scale(scale).clip(CircleShape).background(Brush.linearGradient(listOf(NeonPurple, NeonBlue, NeonCyan))), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.GraphicEq, null, tint = Color.White, modifier = Modifier.size(44.dp))
+            }
             Spacer(Modifier.height(16.dp))
-            Text("BEATVERSE", fontSize = 32.sp, fontWeight = FontWeight.Black, color = TextPrimary, letterSpacing = 3.sp)
+            Text("RITMIXA", fontSize = 34.sp, fontWeight = FontWeight.Black, color = TextPrimary, letterSpacing = 4.sp)
             Text(s.splashSub, style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
         }
     }
@@ -71,11 +66,7 @@ fun LanguageSelectScreen(currentLang: AppLang, onSelectAndContinue: (AppLang) ->
         Spacer(Modifier.height(28.dp))
         AppLang.entries.forEach { lang ->
             val selected = chosen == lang
-            NeonCard(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                glowColor = if (selected) NeonCyan else TextSecondary.copy(alpha = 0.3f),
-                onClick = { chosen = lang }
-            ) {
+            NeonCard(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), glowColor = if (selected) NeonCyan else TextSecondary.copy(alpha = 0.3f), onClick = { chosen = lang }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (lang == AppLang.TR) "🇹🇷  Türkçe" else "🇬🇧  English", style = MaterialTheme.typography.titleLarge)
                     if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = NeonCyan)
@@ -97,16 +88,13 @@ fun HomeScreen(
     val palette = LocalBeatVersePalette.current
     val s = LocalStrings.current
     val nextQuest = profile.quests.firstOrNull { !it.completed } ?: profile.quests.first()
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text("${s.hello}, ${profile.producerName}", style = MaterialTheme.typography.headlineMedium)
-                Text("${s.level} ${profile.level} • ${profile.xp} XP", color = palette.accent, style = MaterialTheme.typography.labelMedium)
+                Text("${s.level} ${profile.level} • ${profile.xp} XP • 🔥 ${profile.streakDays} ${s.streakSuffix}", color = palette.accent, style = MaterialTheme.typography.labelMedium)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilledTonalIconButton(onClick = { onNavigate(Screen.VISUAL_MUSIC) }) { Icon(Icons.Rounded.AutoAwesome, "Visual", tint = palette.accent) }
                 FilledTonalIconButton(onClick = { onNavigate(Screen.CREATIVE_STUDIO) }) { Icon(Icons.Rounded.Palette, "Studio", tint = NeonOrange) }
                 FilledTonalIconButton(onClick = { onNavigate(Screen.PROFILE) }) { Icon(Icons.Rounded.Person, "Profile", tint = palette.primary) }
@@ -130,28 +118,24 @@ fun HomeScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             NeonCard(Modifier.weight(1f), glowColor = palette.primary, onClick = { onNavigate(Screen.BEAT_MAKER) }) {
                 Icon(Icons.Rounded.GridView, null, tint = palette.primary, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("Beat Maker", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp)); Text("Beat Maker", style = MaterialTheme.typography.titleMedium)
                 Text(s.beatMakerSub, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             NeonCard(Modifier.weight(1f), glowColor = palette.accent, onClick = { onNavigate(Screen.PLAYGROUND) }) {
                 Icon(Icons.Rounded.Layers, null, tint = palette.accent, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("Playground", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp)); Text("Playground", style = MaterialTheme.typography.titleMedium)
                 Text(s.playgroundSub, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             NeonCard(Modifier.weight(1f), glowColor = palette.secondary, onClick = { onNavigate(Screen.VISUAL_MUSIC) }) {
                 Icon(Icons.Rounded.Waves, null, tint = palette.secondary, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("Visual Music", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp)); Text("Visual Music", style = MaterialTheme.typography.titleMedium)
                 Text(s.visualSub, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             NeonCard(Modifier.weight(1f), glowColor = NeonOrange, onClick = { onNavigate(Screen.CREATIVE_STUDIO) }) {
                 Icon(Icons.Rounded.Brush, null, tint = NeonOrange, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("Creative Studio", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp)); Text("Creative Studio", style = MaterialTheme.typography.titleMedium)
                 Text(s.studioSub, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
         }
@@ -159,11 +143,8 @@ fun HomeScreen(
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MusicGenre.entries.forEach { genre ->
                 val col = Color(genre.accentHex)
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(col.copy(alpha = 0.18f))
-                        .clickable { onLoadGenre(genre); onNavigate(Screen.BEAT_MAKER) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
+                Box(modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(col.copy(alpha = 0.18f))
+                    .clickable { onLoadGenre(genre); onNavigate(Screen.BEAT_MAKER) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Column {
                         Text(genre.title, fontWeight = FontWeight.Bold, color = col)
                         Text("${genre.defaultBpm} BPM", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
@@ -179,8 +160,7 @@ fun HomeScreen(
             recentProjects.take(3).forEach { proj ->
                 NeonCard(onClick = { onOpenProject(proj); onNavigate(Screen.BEAT_MAKER) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CoverArtCanvas(proj.cover, Modifier.size(54.dp))
-                        Spacer(Modifier.width(12.dp))
+                        CoverArtCanvas(proj.cover, Modifier.size(54.dp)); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(proj.name, style = MaterialTheme.typography.titleMedium)
                             Text("${proj.genre.title} • ${proj.bpm} BPM", style = MaterialTheme.typography.labelMedium, color = TextSecondary)

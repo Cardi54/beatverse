@@ -1,4 +1,4 @@
-name: BEATVERSE APK Derle
+name: RITMIXA APK Derle
 on:
   push:
     branches: [ "main" ]
@@ -33,5 +33,5 @@ jobs:
           if gh release view latest-apk >/dev/null 2>&1; then
             gh release upload latest-apk app/build/outputs/apk/debug/app-debug.apk --clobber
           else
-            gh release create latest-apk app/build/outputs/apk/debug/app-debug.apk --title "BEATVERSE Son Surum" --notes "Otomatik APK"
+            gh release create latest-apk app/build/outputs/apk/debug/app-debug.apk --title "RITMIXA Son Surum" --notes "Otomatik APK"
           fi

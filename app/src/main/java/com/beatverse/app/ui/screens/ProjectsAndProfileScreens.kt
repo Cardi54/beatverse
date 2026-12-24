@@ -90,6 +90,7 @@ fun ProfileSettingsScreen(profile: UserProfileState, onBack: () -> Unit, onSelec
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SubScreenTopBar(s.profileTitle, onBack)
+        NeonCard(glowColor = NeonOrange) { Text(s.proGiftTitle, style = MaterialTheme.typography.titleMedium, color = NeonOrange); Spacer(Modifier.height(4.dp)); Text(s.proGiftSub, style = MaterialTheme.typography.bodyMedium, color = TextSecondary) }
         NeonCard(glowColor = palette.primary) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {

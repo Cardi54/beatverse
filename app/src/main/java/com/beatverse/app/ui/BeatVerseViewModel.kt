@@ -224,7 +224,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
             msg("WAV hazırlanıyor...", "Preparing WAV...")
             val bars = if (project.songChainMode) project.patterns.size else 4
             val result = withContext(Dispatchers.IO) { WavExporter.exportProject(getApplication(), project, bars = bars) }
-            result.onSuccess { file -> repo.recordWavExport(); msg("WAV hazır: ${file.name}", "WAV ready: ${file.name}"); if (shareAfter) shareFile(file, "audio/wav", "BEATVERSE") }
+            result.onSuccess { file -> repo.recordWavExport(); msg("WAV hazır: ${file.name}", "WAV ready: ${file.name}"); if (shareAfter) shareFile(file, "audio/wav", "RITMIXA") }
                 .onFailure { msg("Hata: ${it.localizedMessage}", "Error: ${it.localizedMessage}") }
         }
     }
@@ -242,7 +242,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess { file ->
                 repo.recordWavExport()
                 msg("Reels MP4 hazır!", "Reels MP4 ready!")
-                shareFile(file, "video/mp4", "BEATVERSE Reels")
+                shareFile(file, "video/mp4", "RITMIXA Reels")
             }.onFailure { msg("Video hatası: ${it.localizedMessage}", "Video error: ${it.localizedMessage}") }
         }
     }
@@ -250,7 +250,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     fun shareProjectCard(project: BeatProject) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { ShareCardExporter.exportCardPng(getApplication(), project, profile.value.producerName) }
-            result.onSuccess { shareFile(it, "image/png", "BEATVERSE Card") }.onFailure { msg("Hata: ${it.localizedMessage}", "Error: ${it.localizedMessage}") }
+            result.onSuccess { shareFile(it, "image/png", "RITMIXA Card") }.onFailure { msg("Hata: ${it.localizedMessage}", "Error: ${it.localizedMessage}") }
         }
     }
     private fun shareFile(file: File, mimeType: String, title: String) {

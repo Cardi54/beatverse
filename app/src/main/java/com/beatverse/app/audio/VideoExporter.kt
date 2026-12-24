@@ -280,7 +280,7 @@ object VideoExporter {
         })
 
         if (showWatermark) {
-            canvas.drawText("Made with BEATVERSE", cx, 955f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            canvas.drawText("Made with RITMIXA", cx, 955f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = 0xCCFFFFFF.toInt(); textSize = 22f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER
             })
         }

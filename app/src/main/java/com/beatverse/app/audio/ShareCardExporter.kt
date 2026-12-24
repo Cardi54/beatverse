@@ -40,7 +40,7 @@ object ShareCardExporter {
         canvas.drawText("${project.genre.title} • ${project.bpm} BPM • $producerName", 540f, 925f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = cols[2]; textSize = 34f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER
         })
-        canvas.drawText("BEATVERSE ile üretildi • %100 Özgün CC0 Müzik", 540f, 1005f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        canvas.drawText("RITMIXA ile üretildi • %100 Özgün CC0 Müzik", 540f, 1005f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF9BA3C2.toInt(); textSize = 26f; textAlign = Paint.Align.CENTER
         })
         val dir = File(context.cacheDir, "cards").apply { mkdirs() }
