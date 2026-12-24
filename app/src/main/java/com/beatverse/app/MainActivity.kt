@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
             val project by vm.currentProject.collectAsStateWithLifecycle()
             val loopEnabled by vm.loopEnabled.collectAsStateWithLifecycle()
             val overdub by vm.overdubRecord.collectAsStateWithLifecycle()
+            val canUndo by vm.canUndo.collectAsStateWithLifecycle()
             val savedProjects by vm.savedProjects.collectAsStateWithLifecycle()
             val pgPresets by vm.selectedPlaygroundPresets.collectAsStateWithLifecycle()
             val statusMsg by vm.statusMessage.collectAsStateWithLifecycle()
@@ -92,9 +93,9 @@ class MainActivity : ComponentActivity() {
                             }.collectAsStateWithLifecycle(Triple(false, 0, 0))
                             BeatMakerScreen(
                                 project, stepState.first, stepState.second, stepState.third,
-                                loopEnabled, overdub, profile.hapticFeedback, micReady, micPitch, recSlot,
-                                vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::toggleOverdub,
-                                vm::selectPattern, vm::toggleSongChainMode, vm::setBpm, vm::tapTempo,
+                                loopEnabled, overdub, profile.hapticFeedback, canUndo, micReady, micPitch, recSlot,
+                                vm::togglePlayPause, vm::stopPlayback, vm::toggleLoop, vm::toggleOverdub, vm::undo,
+                                vm::selectPattern, vm::toggleSongChainMode, vm::setScaleMode, vm::setBpm, vm::tapTempo,
                                 vm::generateInspiringGroove, vm::setSwing, vm::setEchoMix, vm::setSidechain, vm::setTapeWarmth,
                                 vm::updateDjFx, vm::toggleMicRecord, vm::triggerMicPad, vm::setMicPitch, vm::setTrackVolume,
                                 { idx ->
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
                                     vm.setTrackPatch(idx, cands[(cands.indexOfFirst { it.id == t.patchId } + 1) % cands.size].id)
                                 },
                                 vm::triggerPad, vm::triggerChordOrNote, vm::toggleMelodyStep, vm::toggleStep,
-                                vm::toggleTrackMute, vm::clearAllSteps, { vm.saveCurrentProject(it) }
+                                vm::toggleTrackMute, vm::toggleTrackSolo, vm::clearAllSteps, { vm.saveCurrentProject(it) }
                             )
                         }
                         composable(Screen.PLAYGROUND.route) {

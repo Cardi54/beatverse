@@ -115,11 +115,11 @@ fun VisualMusicScreen(
 @Composable
 fun CreativeStudioScreen(project: BeatProject, onBack: () -> Unit, onUpdateCover: (String, CoverDesign) -> Unit, onSaveProject: (String) -> Unit) {
     val s = LocalStrings.current
-    var titleInput by remember(project.id) { mutableStateOf(project.name) }
-    var collectionInput by remember(project.id) { mutableStateOf(project.cover.collection) }
-    var styleIdx by remember(project.id) { mutableIntStateOf(project.cover.styleIndex) }
-    var paletteIdx by remember(project.id) { mutableIntStateOf(project.cover.paletteIndex) }
-    var emblemIdx by remember(project.id) { mutableIntStateOf(project.cover.emblemIndex) }
+    var titleInput by remember(project.id, project.name, project.cover) { mutableStateOf(project.name) }
+    var collectionInput by remember(project.id, project.name, project.cover) { mutableStateOf(project.cover.collection) }
+    var styleIdx by remember(project.id, project.name, project.cover) { mutableIntStateOf(project.cover.styleIndex) }
+    var paletteIdx by remember(project.id, project.name, project.cover) { mutableIntStateOf(project.cover.paletteIndex) }
+    var emblemIdx by remember(project.id, project.name, project.cover) { mutableIntStateOf(project.cover.emblemIndex) }
     val previewCover = CoverDesign(titleInput.ifBlank { project.name }, collectionInput.ifBlank { "Collection" }, styleIdx, paletteIdx, emblemIdx)
     val palNames = if (s.lang == AppLang.EN) listOf("Purple", "Orange", "Cyan", "Pink") else listOf("Mor", "Turuncu", "Turkuaz", "Pembe")
     val styNames = if (s.lang == AppLang.EN) listOf("Rings", "Rays", "Cube") else listOf("Halkalar", "Işınlar", "Küp")

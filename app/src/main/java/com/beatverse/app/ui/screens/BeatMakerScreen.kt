@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.domain.model.BeatProject
+import com.beatverse.app.domain.model.ScaleMode
 import com.beatverse.app.ui.components.TransportStrip
 import com.beatverse.app.ui.theme.*
 import kotlinx.coroutines.delay
@@ -30,17 +31,17 @@ private enum class BeatMakerTab { PAD_4X4, MATRIX_8X8, PIANO_CHORDS, DJ_MIC }
 @Composable
 fun BeatMakerScreen(
     project: BeatProject, isPlaying: Boolean, currentStep: Int, activePatternIndex: Int,
-    loopEnabled: Boolean, overdubRecord: Boolean, hapticEnabled: Boolean,
+    loopEnabled: Boolean, overdubRecord: Boolean, hapticEnabled: Boolean, canUndo: Boolean,
     micReady: List<Boolean>, micPitch: List<Float>, recordingSlot: Int?,
-    onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit, onToggleOverdub: () -> Unit,
-    onSelectPattern: (Int) -> Unit, onToggleSongChain: () -> Unit, onBpmChange: (Int) -> Unit,
+    onPlayPause: () -> Unit, onStop: () -> Unit, onToggleLoop: () -> Unit, onToggleOverdub: () -> Unit, onUndo: () -> Unit,
+    onSelectPattern: (Int) -> Unit, onToggleSongChain: () -> Unit, onSelectScaleMode: (ScaleMode) -> Unit, onBpmChange: (Int) -> Unit,
     onTapTempo: () -> Unit, onGenerateGroove: () -> Unit, onSwingChange: (Int) -> Unit, onEchoChange: (Float) -> Unit,
     onSidechainChange: (Float) -> Unit, onTapeWarmthChange: (Float) -> Unit,
     onUpdateDjFx: (Boolean, Float, Float, Boolean) -> Unit,
     onToggleMicRecord: (Int) -> Unit, onTriggerMicPad: (Int) -> Unit, onSetMicPitch: (Int, Float) -> Unit,
     onTrackVolumeChange: (Int, Float) -> Unit, onCycleTrackPatch: (Int) -> Unit,
     onTriggerPad: (Int, String?) -> Unit, onTriggerChordOrNote: (Int) -> Unit, onToggleMelodyStep: (Int, Int) -> Unit,
-    onToggleStep: (Int, Int) -> Unit, onToggleMute: (Int) -> Unit, onClearAll: () -> Unit, onSaveProject: (String) -> Unit
+    onToggleStep: (Int, Int) -> Unit, onToggleMute: (Int) -> Unit, onToggleSolo: (Int) -> Unit, onClearAll: () -> Unit, onSaveProject: (String) -> Unit
 ) {
     val palette = LocalBeatVersePalette.current
     val s = LocalStrings.current
@@ -59,13 +60,10 @@ fun BeatMakerScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 project.patterns.forEachIndexed { idx, pat ->
-                    val isSel = project.activePatternIndex == idx
-                    val isPlay = isPlaying && activePatternIndex == idx
+                    val isSel = project.activePatternIndex == idx; val isPlay = isPlaying && activePatternIndex == idx
                     Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (isSel) palette.primary else BgCard)
                         .border(if (isPlay) 2.dp else 1.dp, if (isPlay) palette.accent else palette.primary.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                        .clickable { onSelectPattern(idx) }.padding(horizontal = 14.dp, vertical = 7.dp)) {
-                        Text(pat.label, fontWeight = FontWeight.Black, color = Color.White)
-                    }
+                        .clickable { onSelectPattern(idx) }.padding(horizontal = 14.dp, vertical = 7.dp)) { Text(pat.label, fontWeight = FontWeight.Black, color = Color.White) }
                 }
             }
             FilterChip(selected = project.songChainMode, onClick = onToggleSongChain, label = { Text(s.songChain) },
@@ -79,6 +77,9 @@ fun BeatMakerScreen(
                 FilterChip(selected = activeTab == BeatMakerTab.DJ_MIC, onClick = { activeTab = BeatMakerTab.DJ_MIC }, label = { Text(s.tabDjMic, fontSize = 11.sp) })
             }
             Row {
+                IconButton(onClick = onUndo, enabled = canUndo) {
+                    Icon(Icons.Rounded.Undo, "Undo", tint = if (canUndo) palette.accent else TextSecondary.copy(alpha = 0.3f))
+                }
                 IconButton(onClick = onClearAll) { Icon(Icons.Rounded.DeleteSweep, "Clear", tint = TextSecondary) }
                 IconButton(onClick = { showSaveDialog = true }) { Icon(Icons.Rounded.Save, "Save", tint = palette.accent) }
             }
@@ -110,18 +111,25 @@ fun BeatMakerScreen(
                 project.tracks.forEachIndexed { idx, track ->
                     val patch = remember(track.patchId) { PresetLibrary.findPatch(track.patchId) }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.width(96.dp).clickable { onCycleTrackPatch(idx) }) {
+                        Column(Modifier.width(92.dp).clickable { onCycleTrackPatch(idx) }) {
                             Text(track.role.displayLabel(s.lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = palette.accent)
                             Text(patch.name, fontSize = 10.sp, color = TextSecondary, maxLines = 1)
                         }
                         Slider(value = track.volume, onValueChange = { onTrackVolumeChange(idx, it) }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
+                        Text("S", fontWeight = FontWeight.Black, fontSize = 12.sp, color = if (track.solo) NeonCyan else TextSecondary,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (track.solo) NeonCyan.copy(alpha = 0.2f) else BgDeep)
+                                .clickable { onToggleSolo(idx) }.padding(horizontal = 8.dp, vertical = 4.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("M", fontWeight = FontWeight.Black, fontSize = 12.sp, color = if (track.muted) NeonOrange else TextSecondary,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (track.muted) NeonOrange.copy(alpha = 0.2f) else BgDeep)
+                                .clickable { onToggleMute(idx) }.padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                 }
             }
         }
         when (activeTab) {
             BeatMakerTab.PAD_4X4 -> {
-                val all16 = remember(project.genre) { (PresetLibrary.patchesForGenre(project.genre) + PresetLibrary.allPatches.filter { it.genre != project.genre }.take(8)).take(16) }
+                val all16 = remember(project.genre) { PresetLibrary.patchesForGenre(project.genre).take(16) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (row in 0 until 4) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -150,9 +158,12 @@ fun BeatMakerScreen(
                 project.tracks.forEachIndexed { tIdx, track ->
                     val col = padColors[tIdx % padColors.size]
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(track.role.displayLabel(s.lang), style = MaterialTheme.typography.labelMedium, color = if (track.muted) TextSecondary else col)
-                            Text(if (track.muted) s.mutedTag else s.activeTag, fontSize = 11.sp, color = if (track.muted) NeonOrange else palette.accent, modifier = Modifier.clickable { onToggleMute(tIdx) })
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("SOLO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (track.solo) NeonCyan else TextSecondary, modifier = Modifier.clickable { onToggleSolo(tIdx) })
+                                Text(if (track.muted) s.mutedTag else s.activeTag, fontSize = 11.sp, color = if (track.muted) NeonOrange else palette.accent, modifier = Modifier.clickable { onToggleMute(tIdx) })
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
                             track.steps.forEachIndexed { sIdx, active ->
@@ -192,6 +203,15 @@ fun BeatMakerScreen(
             }
             BeatMakerTab.PIANO_CHORDS -> {
                 Text("${project.genre.title} • ${s.pianoSub}", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ScaleMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = project.scaleMode == mode,
+                            onClick = { onSelectScaleMode(mode) },
+                            label = { Text(if (s.lang == AppLang.EN) mode.enName else mode.trName, fontSize = 11.sp) }
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (r in 0 until 3) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

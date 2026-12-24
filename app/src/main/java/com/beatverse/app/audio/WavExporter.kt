@@ -33,10 +33,12 @@ object WavExporter {
             val startOffset = stepOffsets[stepIdx]
             val patIdx = if (project.songChainMode) (stepIdx / 16) % project.patterns.size else project.activePatternIndex
             val pattern = project.patterns[patIdx]
+            val anySolo = pattern.tracks.any { it.solo }
             for (track in pattern.tracks) {
-                if (track.muted || !track.steps.getOrElse(stepInBar) { false }) continue
+                val active = if (anySolo) track.solo else !track.muted
+                if (!active || !track.steps.getOrElse(stepInBar) { false }) continue
                 val buf = patchCache.getOrPut(track.patchId) { SoundSynthesizer.generatePatchBuffer(PresetLibrary.findPatch(track.patchId)) }
-                val isDry = track.patchId.contains("kick") || track.patchId.contains("bass") || track.patchId.contains("hh")
+                val isDry = track.patchId.contains("kick") || track.patchId.contains("bass") || track.patchId.contains("hh") || track.patchId.contains("shaker")
                 val sendAmt = when { isDry -> 0f; track.patchId.contains("snare") || track.patchId.contains("clap") -> 0.35f; else -> 0.85f }
                 for (i in buf.indices) {
                     val outIdx = startOffset + i; if (outIdx >= totalSamples) break
@@ -45,9 +47,9 @@ object WavExporter {
                 }
             }
             val melIdx = pattern.melodySteps.getOrElse(stepInBar) { -1 }
-            if (melIdx in 0..11) {
-                val mKey = "scale_${project.genre.rootMidiHz.toInt()}_$melIdx"
-                val mBuf = patchCache.getOrPut(mKey) { SoundSynthesizer.generateScaleNoteBuffer(project.genre.rootMidiHz, melIdx) }
+            if (melIdx in 0..11 && !anySolo) {
+                val mKey = "scale_${project.scaleMode.name}_${project.genre.rootMidiHz.toInt()}_$melIdx"
+                val mBuf = patchCache.getOrPut(mKey) { SoundSynthesizer.generateScaleNoteBuffer(project.genre.rootMidiHz, melIdx, project.scaleMode) }
                 for (i in mBuf.indices) {
                     val outIdx = startOffset + i; if (outIdx >= totalSamples) break
                     val s = mBuf[i] * 0.78f; dryMix[outIdx] += s; wetSendMix[outIdx] += s * 0.9f
@@ -59,7 +61,7 @@ object WavExporter {
         val delayLine = FloatArray(delaySamples); var dIdx = 0
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(context.filesDir, "exports").apply { mkdirs() }
         if (!dir.exists()) dir.mkdirs()
-        val safeName = project.name.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "beatverse_track" }
+        val safeName = project.name.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "ritmixa_track" }
         val file = File(dir, "${safeName}_${System.currentTimeMillis()}.wav")
         val dataBytes = totalSamples * 2
         FileOutputStream(file).use { fos ->
@@ -72,8 +74,7 @@ object WavExporter {
             fos.write(header.array())
             val pcmBuffer = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
             for (i in 0 until totalSamples) {
-                val delayed = delayLine[dIdx]
-                delayLine[dIdx] = (wetSendMix[i] + delayed * 0.38f).coerceIn(-1f, 1f)
+                val delayed = delayLine[dIdx]; delayLine[dIdx] = (wetSendMix[i] + delayed * 0.38f).coerceIn(-1f, 1f)
                 dIdx = (dIdx + 1) % delaySamples
                 val clipped = tanh((dryMix[i] + delayed * project.echoMix).toDouble()).toFloat()
                 pcmBuffer.putShort((clipped * 32767f).toInt().coerceIn(-32768, 32767).toShort())

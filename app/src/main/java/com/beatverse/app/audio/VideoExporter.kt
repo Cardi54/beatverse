@@ -309,7 +309,7 @@ object VideoExporter {
             val patIdx = if (project.songChainMode) (stepIdx / 16) % project.patterns.size else project.activePatternIndex
             val pattern = project.patterns[patIdx]
             for (track in pattern.tracks) {
-                if (track.muted || !track.steps.getOrElse(stepInBar) { false }) continue
+                val anySolo = pattern.tracks.any { it.solo }; val act = if (anySolo) track.solo else !track.muted; if (!act || !track.steps.getOrElse(stepInBar) { false }) continue
                 val buf = cache.getOrPut(track.patchId) { SoundSynthesizer.generatePatchBuffer(PresetLibrary.findPatch(track.patchId)) }
                 val isDry = track.patchId.contains("kick") || track.patchId.contains("bass") || track.patchId.contains("hh")
                 val send = if (isDry) 0f else 0.7f
@@ -320,8 +320,8 @@ object VideoExporter {
             }
             val melIdx = pattern.melodySteps.getOrElse(stepInBar) { -1 }
             if (melIdx in 0..11) {
-                val mKey = "scale_${project.genre.rootMidiHz.toInt()}_$melIdx"
-                val mBuf = cache.getOrPut(mKey) { SoundSynthesizer.generateScaleNoteBuffer(project.genre.rootMidiHz, melIdx) }
+                val mKey = "scale_${project.scaleMode.name}_${project.genre.rootMidiHz.toInt()}_$melIdx"
+                val mBuf = cache.getOrPut(mKey) { SoundSynthesizer.generateScaleNoteBuffer(project.genre.rootMidiHz, melIdx, project.scaleMode) }
                 for (i in mBuf.indices) {
                     val out = start + i; if (out >= totalSamples) break
                     val s = mBuf[i] * 0.78f; dry[out] += s; wet[out] += s * 0.85f

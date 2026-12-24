@@ -17,6 +17,14 @@ enum class MusicGenre(val title: String, val accentHex: Long, val defaultBpm: In
     ANATOLIAN("Anatolian", 0xFF2EC4B6, 102, 220.00f)
 }
 
+enum class ScaleMode(val trName: String, val enName: String) {
+    MINOR("Minör", "Minor"),
+    MAJOR("Majör", "Major"),
+    HICAZ("Hicaz", "Hijaz"),
+    KURDI("Kürdi", "Kurdi"),
+    PENTATONIC("Pentatonik", "Pentatonic")
+}
+
 enum class InstrumentRole(val label: String, val shortCode: String) {
     KICK("Kick", "KCK"), SNARE("Snare", "SNR"), HI_HAT("Hi-Hat", "HH"), CLAP("Clap", "CLP"),
     BASS("Bass", "BAS"), SYNTH("Synth", "SYN"), PLUCK("Melodi", "MEL"), FX("Atmosfer", "FX")
@@ -41,7 +49,8 @@ data class SoundPatch(
 
 data class TrackState(
     val role: InstrumentRole, val patchId: String,
-    val steps: List<Boolean> = List(16) { false }, val volume: Float = 0.85f, val muted: Boolean = false
+    val steps: List<Boolean> = List(16) { false }, val volume: Float = 0.85f,
+    val muted: Boolean = false, val solo: Boolean = false
 )
 
 data class BeatPattern(
@@ -63,6 +72,7 @@ enum class VisualizerStyle(val title: String, val subtitle: String) {
 data class BeatProject(
     val id: Long = 0L, val name: String, val genre: MusicGenre, val bpm: Int,
     val patterns: List<BeatPattern>, val activePatternIndex: Int = 0, val songChainMode: Boolean = false,
+    val scaleMode: ScaleMode = ScaleMode.MINOR,
     val cover: CoverDesign = CoverDesign(title = name),
     val visualizerStyle: VisualizerStyle = VisualizerStyle.NEON_WAVES,
     val swingPercent: Int = 12, val echoMix: Float = 0.22f,

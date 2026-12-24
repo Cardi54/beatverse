@@ -157,7 +157,7 @@ object PresetLibrary {
         val pD = composeSmartGroove(genre, "D", genre.ordinal * 101L + 4)
         return BeatProject(
             name = name, genre = genre, bpm = genre.defaultBpm,
-            patterns = listOf(pA, pB, pC, pD), activePatternIndex = 1,
+            patterns = listOf(pA, pB, pC, pD), activePatternIndex = 1, scaleMode = if (genre == MusicGenre.ANATOLIAN) ScaleMode.HICAZ else ScaleMode.MINOR,
             cover = CoverDesign(title = name, collection = genre.title, paletteIndex = genre.ordinal % 4)
         )
     }

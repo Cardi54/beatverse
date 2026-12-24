@@ -40,6 +40,10 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     )
     val selectedPlaygroundPresets: StateFlow<Map<String, String>> = _selectedPlaygroundPresets.asStateFlow()
 
+    private val undoStack = ArrayDeque<BeatProject>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
     private val rawMicBuffers = arrayOfNulls<FloatArray>(4)
     private val _micReady = MutableStateFlow(List(4) { false })
     val micReady: StateFlow<List<Boolean>> = _micReady.asStateFlow()
@@ -64,6 +68,23 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncEngine() { audioEngine.updateSequencerProject(_currentProject.value, _loopEnabled.value) }
+
+    private fun recordUndoAndUpdate(transform: (BeatProject) -> BeatProject) {
+        if (undoStack.size >= 25) undoStack.removeFirst()
+        undoStack.addLast(_currentProject.value)
+        _canUndo.value = true
+        _currentProject.update(transform)
+        syncEngine()
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        _currentProject.value = undoStack.removeLast()
+        _canUndo.value = undoStack.isNotEmpty()
+        syncEngine()
+        msg("Son işlem geri alındı", "Undid last change")
+    }
+
     fun clearMessage() { _statusMessage.value = null }
     fun chooseInitialLanguage(lang: AppLang) = repo.setLanguage(lang)
     fun togglePlayPause() { if (telemetry.value.isPlaying) audioEngine.pause() else { syncEngine(); audioEngine.play() } }
@@ -75,6 +96,10 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
         _currentProject.update { it.copy(songChainMode = !it.songChainMode) }; syncEngine()
         if (_currentProject.value.songChainMode) msg("Şarkı Zinciri (A→D) açıldı", "Song Chain (A→D) enabled")
         else msg("Tek Pattern döngüsü aktif", "Single pattern loop active")
+    }
+    fun setScaleMode(mode: ScaleMode) {
+        recordUndoAndUpdate { it.copy(scaleMode = mode) }
+        msg("Makam/Gam: ${if (isEn()) mode.enName else mode.trName}", "Scale: ${mode.enName}")
     }
     fun setBpm(bpm: Int) { _currentProject.update { it.copy(bpm = bpm.coerceIn(60, 180)) }; syncEngine() }
     fun tapTempo() {
@@ -116,106 +141,95 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleStep(trackIndex: Int, stepIndex: Int) {
-        _currentProject.update { proj -> proj.withUpdatedActiveTracks { tracks -> tracks.mapIndexed { idx, t ->
+        recordUndoAndUpdate { proj -> proj.withUpdatedActiveTracks { tracks -> tracks.mapIndexed { idx, t ->
             if (idx != trackIndex) t else { val ns = t.steps.toMutableList(); ns[stepIndex] = !ns[stepIndex]; t.copy(steps = ns) }
-        } } }; syncEngine()
+        } } }
     }
     fun triggerPad(trackIndex: Int, patchIdOverride: String? = null) {
         val proj = _currentProject.value; val track = proj.tracks.getOrNull(trackIndex) ?: return
         val patchId = patchIdOverride ?: track.patchId; audioEngine.triggerOneShot(patchId, track.volume)
         if (_overdubRecord.value && telemetry.value.isPlaying) {
             val step = telemetry.value.currentStep
-            _currentProject.update { p -> p.withUpdatedActiveTracks { tracks -> tracks.mapIndexed { idx, t ->
+            recordUndoAndUpdate { p -> p.withUpdatedActiveTracks { tracks -> tracks.mapIndexed { idx, t ->
                 if (idx != trackIndex) t else { val ns = t.steps.toMutableList(); ns[step] = true; t.copy(patchId = patchId, steps = ns) }
-            } } }; syncEngine()
+            } } }
         }
     }
     fun triggerChordOrNote(padIndex: Int) {
         audioEngine.triggerScalePad(padIndex, 0.85f)
         if (_overdubRecord.value && telemetry.value.isPlaying) {
             val step = telemetry.value.currentStep
-            _currentProject.update { p -> p.withUpdatedActivePattern { pat -> val nm = pat.melodySteps.toMutableList(); nm[step] = padIndex; pat.copy(melodySteps = nm) } }
-            syncEngine()
+            recordUndoAndUpdate { p -> p.withUpdatedActivePattern { pat -> val nm = pat.melodySteps.toMutableList(); nm[step] = padIndex; pat.copy(melodySteps = nm) } }
         }
     }
     fun toggleMelodyStep(stepIndex: Int, selectedPadIndex: Int) {
-        _currentProject.update { p -> p.withUpdatedActivePattern { pat ->
+        recordUndoAndUpdate { p -> p.withUpdatedActivePattern { pat ->
             val nm = pat.melodySteps.toMutableList(); nm[stepIndex] = if (nm[stepIndex] == selectedPadIndex) -1 else selectedPadIndex; pat.copy(melodySteps = nm)
-        } }; syncEngine()
+        } }
     }
     fun toggleTrackMute(trackIndex: Int) {
-        _currentProject.update { p -> p.withUpdatedActiveTracks { it.mapIndexed { i, t -> if (i == trackIndex) t.copy(muted = !t.muted) else t } } }; syncEngine()
+        recordUndoAndUpdate { p -> p.withUpdatedActiveTracks { it.mapIndexed { i, t -> if (i == trackIndex) t.copy(muted = !t.muted, solo = if (!t.muted) false else t.solo) else t } } }
+    }
+    fun toggleTrackSolo(trackIndex: Int) {
+        recordUndoAndUpdate { p -> p.withUpdatedActiveTracks { it.mapIndexed { i, t -> if (i == trackIndex) t.copy(solo = !t.solo, muted = if (!t.solo) false else t.muted) else t } } }
     }
     fun setTrackVolume(trackIndex: Int, volume: Float) {
         _currentProject.update { p -> p.withUpdatedActiveTracks { it.mapIndexed { i, t -> if (i == trackIndex) t.copy(volume = volume.coerceIn(0f, 1f)) else t } } }; syncEngine()
     }
     fun setTrackPatch(trackIndex: Int, patchId: String) {
-        _currentProject.update { p -> p.withUpdatedActiveTracks { it.mapIndexed { i, t -> if (i == trackIndex) t.copy(patchId = patchId) else t } } }
-        syncEngine(); audioEngine.triggerOneShot(patchId, 0.85f)
+        recordUndoAndUpdate { p -> p.withUpdatedActiveTracks { it.mapIndexed { i, t -> if (i == trackIndex) t.copy(patchId = patchId) else t } } }
+        audioEngine.triggerOneShot(patchId, 0.85f)
     }
     fun clearAllSteps() {
-        _currentProject.update { p -> p.withUpdatedActivePattern { pat -> pat.copy(tracks = pat.tracks.map { it.copy(steps = List(16) { false }) }, melodySteps = List(16) { -1 }) } }
-        syncEngine(); msg("Aktif pattern temizlendi", "Active pattern cleared")
+        recordUndoAndUpdate { p -> p.withUpdatedActivePattern { pat -> pat.copy(tracks = pat.tracks.map { it.copy(steps = List(16) { false }) }, melodySteps = List(16) { -1 }) } }
+        msg("Aktif pattern temizlendi", "Active pattern cleared")
     }
-
     fun generateInspiringGroove() {
         val proj = _currentProject.value
-        _currentProject.update { p ->
+        recordUndoAndUpdate { p ->
             p.withUpdatedActivePattern { pat ->
                 val composed = PresetLibrary.composeSmartGroove(proj.genre, pat.label, System.currentTimeMillis())
                 val preserved = composed.tracks.map { nt ->
                     val old = pat.tracks.find { it.role == nt.role }
-                    nt.copy(muted = old?.muted ?: false, volume = old?.volume ?: nt.volume)
+                    nt.copy(muted = old?.muted ?: false, solo = old?.solo ?: false, volume = old?.volume ?: nt.volume)
                 }
                 composed.copy(tracks = preserved)
             }
         }
-        syncEngine(); if (!telemetry.value.isPlaying) audioEngine.play()
+        if (!telemetry.value.isPlaying) audioEngine.play()
         msg("${proj.genre.title} için özgün beat bestelendi!", "Fresh ${proj.genre.title} beat composed!")
     }
-
     fun loadGenreTemplate(genre: MusicGenre) {
-        _currentProject.value = PresetLibrary.createDefaultProject(genre); syncEngine(); repo.recordGenreExplored(genre)
+        recordUndoAndUpdate { PresetLibrary.createDefaultProject(genre) }
+        repo.recordGenreExplored(genre)
         msg("${genre.title} şablonu yüklendi (${genre.defaultBpm} BPM)", "${genre.title} template loaded (${genre.defaultBpm} BPM)")
     }
     fun previewPatch(patch: SoundPatch) { audioEngine.triggerOneShot(patch.id, 0.9f); repo.recordGenreExplored(patch.genre) }
     fun assignPatchToProject(patch: SoundPatch) {
-        _currentProject.update { p -> p.withUpdatedActiveTracks { it.map { t -> if (t.role == patch.role) t.copy(patchId = patch.id) else t } }.copy(genre = patch.genre) }
-        syncEngine(); audioEngine.triggerOneShot(patch.id, 0.9f); msg("${patch.name} kanala eklendi", "${patch.name} assigned")
+        recordUndoAndUpdate { p -> p.withUpdatedActiveTracks { it.map { t -> if (t.role == patch.role) t.copy(patchId = patch.id) else t } }.copy(genre = patch.genre) }
+        audioEngine.triggerOneShot(patch.id, 0.9f); msg("${patch.name} kanala eklendi", "${patch.name} assigned")
     }
-
-    // DÜZELTME: Yalnızca seçilen katman güncellenir; diğer kapalı (muted) katmanlar kesinlikle açılmaz!
     fun applyPlaygroundPreset(preset: PlaygroundPreset) {
         _selectedPlaygroundPresets.update { it + (preset.layerCategory to preset.id) }
         val targetRoles = when (preset.layerCategory) {
             "Davul" -> setOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)
-            "Bass" -> setOf(InstrumentRole.BASS)
-            "Melodi" -> setOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK)
-            else -> setOf(InstrumentRole.FX)
+            "Bass" -> setOf(InstrumentRole.BASS); "Melodi" -> setOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK); else -> setOf(InstrumentRole.FX)
         }
-        _currentProject.update { p ->
+        recordUndoAndUpdate { p ->
             p.withUpdatedActiveTracks { tracks ->
-                tracks.map { t ->
-                    if (t.role in targetRoles) {
-                        t.copy(steps = preset.stepsByRole[t.role] ?: t.steps, patchId = preset.patchByRole[t.role] ?: t.patchId)
-                    } else t
-                }
+                tracks.map { t -> if (t.role in targetRoles) t.copy(steps = preset.stepsByRole[t.role] ?: t.steps, patchId = preset.patchByRole[t.role] ?: t.patchId) else t }
             }.copy(genre = preset.genre)
         }
-        syncEngine(); repo.recordGenreExplored(preset.genre)
-        if (!telemetry.value.isPlaying) audioEngine.play()
+        repo.recordGenreExplored(preset.genre); if (!telemetry.value.isPlaying) audioEngine.play()
     }
-
     fun togglePlaygroundLayerMute(layerCategory: String) {
         val roles = when (layerCategory) {
             "Davul" -> setOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)
             "Bass" -> setOf(InstrumentRole.BASS); "Melodi" -> setOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK); else -> setOf(InstrumentRole.FX)
         }
-        _currentProject.update { p -> val anyAct = p.tracks.any { it.role in roles && !it.muted }
+        recordUndoAndUpdate { p -> val anyAct = p.tracks.any { it.role in roles && !it.muted }
             p.withUpdatedActiveTracks { it.map { t -> if (t.role in roles) t.copy(muted = anyAct) else t } } }
-        syncEngine()
     }
-
     fun setVisualizerStyle(style: VisualizerStyle) { _currentProject.update { it.copy(visualizerStyle = style) } }
     fun updateCoverDesign(name: String, cover: CoverDesign) { _currentProject.update { it.copy(name = name.ifBlank { it.name }, cover = cover) } }
     fun saveCurrentProject(customName: String? = null) {
@@ -225,7 +239,10 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
             msg("'${target.name}' kaydedildi! (+XP)", "'${target.name}' saved! (+XP)")
         }
     }
-    fun loadProject(project: BeatProject) { _currentProject.value = project; syncEngine(); msg("'${project.name}' yüklendi", "'${project.name}' loaded") }
+    fun loadProject(project: BeatProject) {
+        undoStack.clear(); _canUndo.value = false
+        _currentProject.value = project; syncEngine(); msg("'${project.name}' yüklendi", "'${project.name}' loaded")
+    }
     fun duplicateProject(project: BeatProject) {
         viewModelScope.launch { repo.saveProject(project.copy(id = 0L, name = "${project.name} (Copy)", cover = project.cover.copy(title = "${project.name} (Copy)"))); msg("Proje çoğaltıldı", "Project duplicated") }
     }
