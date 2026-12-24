@@ -16,13 +16,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.beatverse.app.audio.AudioTelemetry
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.domain.model.*
 import com.beatverse.app.ui.components.NeonCard
 import com.beatverse.app.ui.components.TransportStrip
 import com.beatverse.app.ui.theme.*
+
+private fun genreIcon(genre: MusicGenre): ImageVector = when (genre) {
+    MusicGenre.HIP_HOP -> Icons.Rounded.Headset
+    MusicGenre.TRAP -> Icons.Rounded.Celebration
+    MusicGenre.DRILL -> Icons.Rounded.Bolt
+    MusicGenre.ELECTRONIC -> Icons.Rounded.GraphicEq
+    MusicGenre.HOUSE -> Icons.Rounded.Speaker
+    MusicGenre.LO_FI -> Icons.Rounded.LocalCafe
+    MusicGenre.AMBIENT -> Icons.Rounded.Spa
+    MusicGenre.SYNTHWAVE -> Icons.Rounded.Album
+    MusicGenre.CINEMATIC -> Icons.Rounded.Movie
+    MusicGenre.EXPERIMENTAL -> Icons.Rounded.Science
+    MusicGenre.AFROBEAT -> Icons.Rounded.Public
+    MusicGenre.PHONK -> Icons.Rounded.DirectionsCar
+    MusicGenre.REGGAETON -> Icons.Rounded.Whatshot
+    MusicGenre.ANATOLIAN -> Icons.Rounded.MusicNote
+}
 
 @Composable
 fun MusicPlaygroundScreen(
@@ -95,12 +116,10 @@ fun MusicPlaygroundScreen(
 @Composable
 fun MusicLibraryScreen(onPreviewPatch: (SoundPatch) -> Unit, onAssignPatch: (SoundPatch) -> Unit, onLoadGenreTemplate: (MusicGenre) -> Unit) {
     val s = LocalStrings.current
-    var selectedGenre by remember { mutableStateOf(MusicGenre.HIP_HOP) }
-    var roleFilterIdx by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Davul, 2: Bass, 3: Melodi/Synth, 4: FX
-    val roleLabels = remember(s.lang) {
-        if (s.lang == AppLang.EN) listOf("All", "Drums", "Bass", "Melody", "FX")
-        else listOf("Tümü", "Davul", "Bass", "Melodi", "FX")
-    }
+    var selectedGenre by remember { mutableStateOf(MusicGenre.PHONK) }
+    var roleFilterIdx by remember { mutableIntStateOf(0) }
+    val roleLabels = remember(s.lang) { if (s.lang == AppLang.EN) listOf("All", "Drums", "Bass", "Melody", "FX") else listOf("Tümü", "Davul", "Bass", "Melodi", "FX") }
+    val genreRows = remember { MusicGenre.entries.chunked(3) }
     val patches = remember(selectedGenre, roleFilterIdx) {
         PresetLibrary.patchesForGenre(selectedGenre).filter { p ->
             when (roleFilterIdx) {
@@ -114,45 +133,66 @@ fun MusicLibraryScreen(onPreviewPatch: (SoundPatch) -> Unit, onAssignPatch: (Sou
     }
     val accent = Color(selectedGenre.accentHex)
 
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(s.libraryTitle, style = MaterialTheme.typography.headlineMedium)
-        Text(
-            if (s.lang == AppLang.EN) "14 genres • 168 original royalty-free DSP sounds" else "14 müzik türü • 168 özgün telifsiz CC0 DSP sesi",
-            style = MaterialTheme.typography.bodyMedium, color = TextSecondary
-        )
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MusicGenre.entries.forEach { genre ->
-                val col = Color(genre.accentHex)
-                FilterChip(selected = genre == selectedGenre, onClick = { selectedGenre = genre }, label = { Text(genre.title) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = col.copy(alpha = 0.25f), selectedLabelColor = col))
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(s.libraryTitle, style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (s.lang == AppLang.EN) "14 genres • 224 unique royalty-free DSP sounds" else "14 müzik türü • 224 benzersiz telifsiz CC0 DSP sesi",
+                    style = MaterialTheme.typography.bodyMedium, color = TextSecondary
+                )
             }
         }
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            roleLabels.forEachIndexed { idx, label ->
-                FilterChip(selected = roleFilterIdx == idx, onClick = { roleFilterIdx = idx }, label = { Text(label) })
-            }
-        }
-        NeonCard(glowColor = accent, onClick = { onLoadGenreTemplate(selectedGenre) }) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("${selectedGenre.title} ${s.starterPack}", style = MaterialTheme.typography.titleMedium, color = accent)
-                    Text("${selectedGenre.defaultBpm} BPM • ${s.starterPackSub}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                genreRows.forEach { rowGenres ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowGenres.forEach { genre ->
+                            val col = Color(genre.accentHex)
+                            val sel = genre == selectedGenre
+                            Column(
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                    .background(if (sel) col.copy(alpha = 0.28f) else BgCard)
+                                    .border(1.5.dp, if (sel) col else col.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                                    .clickable { selectedGenre = genre }.padding(vertical = 10.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(genreIcon(genre), contentDescription = genre.title, tint = col, modifier = Modifier.size(24.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text(genre.title, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) Color.White else TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        repeat(3 - rowGenres.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
-                Icon(Icons.Rounded.Bolt, null, tint = accent)
             }
         }
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(patches, key = { it.id }) { patch ->
-                NeonCard(glowColor = accent) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(patch.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${patch.role.displayLabel(s.lang)} • ${patch.baseFreq.toInt()} Hz • CC0 DSP", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            IconButton(onClick = { onPreviewPatch(patch) }) { Icon(Icons.Rounded.VolumeUp, "Play", tint = accent) }
-                            FilledTonalButton(onClick = { onAssignPatch(patch) }) { Text(s.useBtn) }
-                        }
+        item {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                roleLabels.forEachIndexed { idx, label -> FilterChip(selected = roleFilterIdx == idx, onClick = { roleFilterIdx = idx }, label = { Text(label) }) }
+            }
+        }
+        item {
+            NeonCard(glowColor = accent, onClick = { onLoadGenreTemplate(selectedGenre) }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("${selectedGenre.title} ${s.starterPack}", style = MaterialTheme.typography.titleMedium, color = accent)
+                        Text("${selectedGenre.defaultBpm} BPM • ${s.starterPackSub}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    }
+                    Icon(Icons.Rounded.Bolt, null, tint = accent)
+                }
+            }
+        }
+        items(patches, key = { it.id }) { patch ->
+            NeonCard(glowColor = accent) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(patch.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${patch.role.displayLabel(s.lang)} • ${patch.synthType.name.lowercase().replace('_', ' ')} • CC0", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IconButton(onClick = { onPreviewPatch(patch) }) { Icon(Icons.Rounded.VolumeUp, "Play", tint = accent) }
+                        FilledTonalButton(onClick = { onAssignPatch(patch) }) { Text(s.useBtn) }
                     }
                 }
             }

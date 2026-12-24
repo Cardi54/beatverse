@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.random.Random
 
 class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = BeatVerseRepository(app)
@@ -37,7 +36,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     private val _videoExportProgress = MutableStateFlow<Float?>(null)
     val videoExportProgress: StateFlow<Float?> = _videoExportProgress.asStateFlow()
     private val _selectedPlaygroundPresets = MutableStateFlow(
-        mapOf("Davul" to "pg_drum_lofi", "Bass" to "pg_bass_sub", "Melodi" to "pg_mel_lofi", "Atmosfer" to "pg_fx_vinyl")
+        mapOf("Davul" to "pg_drum_lofi", "Bass" to "pg_bass_sub", "Melodi" to "pg_mel_rhodes", "Atmosfer" to "pg_fx_vinyl")
     )
     val selectedPlaygroundPresets: StateFlow<Map<String, String>> = _selectedPlaygroundPresets.asStateFlow()
 
@@ -158,27 +157,23 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
         _currentProject.update { p -> p.withUpdatedActivePattern { pat -> pat.copy(tracks = pat.tracks.map { it.copy(steps = List(16) { false }) }, melodySteps = List(16) { -1 }) } }
         syncEngine(); msg("Aktif pattern temizlendi", "Active pattern cleared")
     }
+
     fun generateInspiringGroove() {
-        val proj = _currentProject.value; val rng = Random(System.currentTimeMillis())
-        _currentProject.update { p -> p.withUpdatedActivePattern { pat ->
-            val nt = pat.tracks.map { track ->
-                val ns = when (track.role) {
-                    InstrumentRole.KICK -> List(16) { it == 0 || (it % 4 == 0 && rng.nextFloat() > 0.35f) || (it in listOf(3, 6, 10) && rng.nextFloat() > 0.55f) }
-                    InstrumentRole.SNARE -> List(16) { it == 4 || it == 12 || (it == 15 && rng.nextFloat() > 0.65f) }
-                    InstrumentRole.HI_HAT -> List(16) { it % 2 == 0 || rng.nextFloat() > 0.6f }
-                    InstrumentRole.CLAP -> List(16) { it == 12 || (it == 4 && rng.nextFloat() > 0.5f) }
-                    InstrumentRole.BASS -> List(16) { it == 0 || (it in listOf(3, 6, 8, 10, 14) && rng.nextFloat() > 0.45f) }
-                    InstrumentRole.SYNTH -> List(16) { it == 0 || it == 8 }
-                    InstrumentRole.PLUCK -> List(16) { rng.nextFloat() > 0.72f }
-                    InstrumentRole.FX -> List(16) { it == 0 }
-                }; track.copy(steps = ns, muted = false)
+        val proj = _currentProject.value
+        _currentProject.update { p ->
+            p.withUpdatedActivePattern { pat ->
+                val composed = PresetLibrary.composeSmartGroove(proj.genre, pat.label, System.currentTimeMillis())
+                val preserved = composed.tracks.map { nt ->
+                    val old = pat.tracks.find { it.role == nt.role }
+                    nt.copy(muted = old?.muted ?: false, volume = old?.volume ?: nt.volume)
+                }
+                composed.copy(tracks = preserved)
             }
-            val nm = List(16) { s -> when { s % 4 == 0 -> rng.nextInt(0, 4); rng.nextFloat() > 0.65f -> rng.nextInt(4, 12); else -> -1 } }
-            pat.copy(tracks = nt, melodySteps = nm)
-        } }
+        }
         syncEngine(); if (!telemetry.value.isPlaying) audioEngine.play()
-        msg("${proj.genre.title} için yeni ilham üretildi!", "New ${proj.genre.title} groove generated!")
+        msg("${proj.genre.title} için özgün beat bestelendi!", "Fresh ${proj.genre.title} beat composed!")
     }
+
     fun loadGenreTemplate(genre: MusicGenre) {
         _currentProject.value = PresetLibrary.createDefaultProject(genre); syncEngine(); repo.recordGenreExplored(genre)
         msg("${genre.title} şablonu yüklendi (${genre.defaultBpm} BPM)", "${genre.title} template loaded (${genre.defaultBpm} BPM)")
@@ -188,6 +183,8 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
         _currentProject.update { p -> p.withUpdatedActiveTracks { it.map { t -> if (t.role == patch.role) t.copy(patchId = patch.id) else t } }.copy(genre = patch.genre) }
         syncEngine(); audioEngine.triggerOneShot(patch.id, 0.9f); msg("${patch.name} kanala eklendi", "${patch.name} assigned")
     }
+
+    // DÜZELTME: Yalnızca seçilen katman güncellenir; diğer kapalı (muted) katmanlar kesinlikle açılmaz!
     fun applyPlaygroundPreset(preset: PlaygroundPreset) {
         _selectedPlaygroundPresets.update { it + (preset.layerCategory to preset.id) }
         val targetRoles = when (preset.layerCategory) {
@@ -196,14 +193,19 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
             "Melodi" -> setOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK)
             else -> setOf(InstrumentRole.FX)
         }
-        _currentProject.update { p -> p.withUpdatedActiveTracks { tracks ->
-            tracks.map { t ->
-                if (t.role in targetRoles) t.copy(steps = preset.stepsByRole[t.role] ?: t.steps, patchId = preset.patchByRole[t.role] ?: t.patchId, muted = false)
-                else t
-            }
-        }.copy(genre = preset.genre) }
-        syncEngine(); repo.recordGenreExplored(preset.genre); if (!telemetry.value.isPlaying) audioEngine.play()
+        _currentProject.update { p ->
+            p.withUpdatedActiveTracks { tracks ->
+                tracks.map { t ->
+                    if (t.role in targetRoles) {
+                        t.copy(steps = preset.stepsByRole[t.role] ?: t.steps, patchId = preset.patchByRole[t.role] ?: t.patchId)
+                    } else t
+                }
+            }.copy(genre = preset.genre)
+        }
+        syncEngine(); repo.recordGenreExplored(preset.genre)
+        if (!telemetry.value.isPlaying) audioEngine.play()
     }
+
     fun togglePlaygroundLayerMute(layerCategory: String) {
         val roles = when (layerCategory) {
             "Davul" -> setOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)
@@ -213,6 +215,7 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
             p.withUpdatedActiveTracks { it.map { t -> if (t.role in roles) t.copy(muted = anyAct) else t } } }
         syncEngine()
     }
+
     fun setVisualizerStyle(style: VisualizerStyle) { _currentProject.update { it.copy(visualizerStyle = style) } }
     fun updateCoverDesign(name: String, cover: CoverDesign) { _currentProject.update { it.copy(name = name.ifBlank { it.name }, cover = cover) } }
     fun saveCurrentProject(customName: String? = null) {
@@ -227,7 +230,6 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.saveProject(project.copy(id = 0L, name = "${project.name} (Copy)", cover = project.cover.copy(title = "${project.name} (Copy)"))); msg("Proje çoğaltıldı", "Project duplicated") }
     }
     fun deleteProject(project: BeatProject) { viewModelScope.launch { repo.deleteProject(project.id); msg("Proje silindi", "Project deleted") } }
-
     fun exportProjectToWav(project: BeatProject, shareAfter: Boolean = true) {
         viewModelScope.launch {
             msg("WAV hazırlanıyor...", "Preparing WAV...")
@@ -237,25 +239,18 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { msg("Hata: ${it.localizedMessage}", "Error: ${it.localizedMessage}") }
         }
     }
-
     fun exportProjectToVideo(project: BeatProject) {
         if (_videoExportProgress.value != null) return
         viewModelScope.launch {
             _videoExportProgress.value = 0.02f
             val result = withContext(Dispatchers.IO) {
-                VideoExporter.exportReelsMp4(getApplication(), project, profile.value.producerName, showWatermark = true) { p ->
-                    _videoExportProgress.value = p
-                }
+                VideoExporter.exportReelsMp4(getApplication(), project, profile.value.producerName, showWatermark = true) { p -> _videoExportProgress.value = p }
             }
             _videoExportProgress.value = null
-            result.onSuccess { file ->
-                repo.recordWavExport()
-                msg("Reels MP4 hazır!", "Reels MP4 ready!")
-                shareFile(file, "video/mp4", "RITMIXA Reels")
-            }.onFailure { msg("Video hatası: ${it.localizedMessage}", "Video error: ${it.localizedMessage}") }
+            result.onSuccess { file -> repo.recordWavExport(); msg("Reels MP4 hazır!", "Reels MP4 ready!"); shareFile(file, "video/mp4", "RITMIXA Reels") }
+                .onFailure { msg("Video hatası: ${it.localizedMessage}", "Video error: ${it.localizedMessage}") }
         }
     }
-
     fun shareProjectCard(project: BeatProject) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { ShareCardExporter.exportCardPng(getApplication(), project, profile.value.producerName) }

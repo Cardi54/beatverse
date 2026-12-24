@@ -7,7 +7,6 @@ import kotlin.random.Random
 
 object SoundSynthesizer {
     const val SAMPLE_RATE = 44100
-    val scalePadLabels = listOf("i7 Akor", "VI7 Akor", "III7 Akor", "v7 Akor", "Kök", "2'li", "3'lü", "4'lü", "5'li", "6'lı", "7'li", "Oktav")
     private val chordIntervals = listOf(listOf(0, 3, 7, 10), listOf(-4, 0, 3, 7), listOf(3, 7, 10, 14), listOf(-5, -2, 2, 5))
     private val melodySemitones = listOf(12, 14, 15, 17, 19, 20, 22, 24)
 
@@ -39,7 +38,7 @@ object SoundSynthesizer {
         val out = FloatArray(totalSamples)
         val rng = Random(patch.id.hashCode())
         var phase = 0.0; var phase2 = 0.0; var phase3 = 0.0
-        var lpState = 0f; var svfLp = 0f; var svfBp = 0f
+        var lpState = 0f; var svfLp = 0f; var svfBp = 0f; var f2Lp = 0f; var f2Bp = 0f
 
         val ksPeriod = (SAMPLE_RATE / patch.baseFreq.coerceIn(70f, 1200f)).toInt().coerceIn(20, 1000)
         val ksBuf = if (patch.synthType == SynthType.PLUCK_GUITAR || patch.synthType == SynthType.OUD_PLUCK) {
@@ -48,38 +47,47 @@ object SoundSynthesizer {
         var ksIdx = 0
 
         for (i in 0 until totalSamples) {
-            val t = i.toFloat() / SAMPLE_RATE
-            val progress = i.toFloat() / totalSamples
+            val t = i.toFloat() / SAMPLE_RATE; val progress = i.toFloat() / totalSamples
             val env = exp(-4.5f * progress)
             val sample = when (patch.synthType) {
-                SynthType.KICK_PUNCH, SynthType.KICK_808 -> {
-                    val is808 = patch.synthType == SynthType.KICK_808
-                    val instFreq = patch.baseFreq + (if (is808) 140f * exp(-28f * t) else 165f * exp(-38f * t))
-                    phase += 2.0 * PI * instFreq / SAMPLE_RATE
-                    val click = if (t < 0.005f) (1f - t / 0.005f) * 0.35f else 0f
-                    val body = sin(phase).toFloat() * exp((if (is808) -2.7f else -5.2f) * progress)
-                    tanh((body * 1.45f + click).toDouble()).toFloat() * 0.9f
+                SynthType.KICK_PUNCH, SynthType.KICK_808, SynthType.KICK_DISTORTED, SynthType.KICK_SUB_DEEP -> {
+                    val drop = when (patch.synthType) {
+                        SynthType.KICK_808 -> 135f * exp(-26f * t)
+                        SynthType.KICK_DISTORTED -> 190f * exp(-34f * t)
+                        SynthType.KICK_SUB_DEEP -> 95f * exp(-20f * t)
+                        else -> 165f * exp(-38f * t)
+                    }
+                    phase += 2.0 * PI * (patch.baseFreq + drop) / SAMPLE_RATE
+                    val click = if (t < 0.005f) (1f - t / 0.005f) * (if (patch.synthType == SynthType.KICK_SUB_DEEP) 0.15f else 0.4f) else 0f
+                    val dec = when (patch.synthType) {
+                        SynthType.KICK_808, SynthType.KICK_SUB_DEEP -> -2.5f
+                        SynthType.KICK_DISTORTED -> -3.1f
+                        else -> -5.2f
+                    }
+                    val drive = if (patch.synthType == SynthType.KICK_DISTORTED) 2.8f else 1.4f
+                    tanh(((sin(phase).toFloat() * exp(dec * progress)) * drive + click).toDouble()).toFloat() * 0.9f
                 }
-                SynthType.SNARE_CRISP, SynthType.SNARE_LOFI -> {
-                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
+                SynthType.SNARE_CRISP, SynthType.SNARE_LOFI, SynthType.SNARE_TRAP -> {
+                    val fMod = if (patch.synthType == SynthType.SNARE_TRAP) patch.baseFreq * 1.35f + 120f * exp(-45f * t) else patch.baseFreq
+                    phase += 2.0 * PI * fMod / SAMPLE_RATE
                     val body = sin(phase).toFloat() * exp(-14f * progress) * 0.45f
                     val raw = rng.nextFloat() * 2f - 1f
-                    lpState += (if (patch.synthType == SynthType.SNARE_LOFI) 0.24f else 0.72f) * (raw - lpState)
-                    (body + lpState * exp(-6.5f * progress) * 0.75f) * 0.85f
+                    val alpha = when (patch.synthType) { SynthType.SNARE_LOFI -> 0.22f; SynthType.SNARE_TRAP -> 0.85f; else -> 0.68f }
+                    lpState += alpha * (raw - lpState)
+                    (body + lpState * exp((if (patch.synthType == SynthType.SNARE_TRAP) -8.5f else -6.2f) * progress) * 0.78f) * 0.85f
                 }
                 SynthType.RIMSHOT -> {
-                    phase += 2.0 * PI * 480.0 / SAMPLE_RATE; phase2 += 2.0 * PI * 1680.0 / SAMPLE_RATE
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 3.4f) / SAMPLE_RATE
                     (sin(phase).toFloat() * 0.6f + sin(phase2).toFloat() * 0.45f) * exp(-22f * progress) * 0.85f
                 }
                 SynthType.HIHAT_CLOSED, SynthType.HIHAT_OPEN -> {
                     val raw = rng.nextFloat() * 2f - 1f
-                    val metallic = sin(2.0 * PI * 3200.0 * t).toFloat() * 0.25f + sin(2.0 * PI * 5400.0 * t).toFloat() * 0.2f
+                    val metallic = sin(2.0 * PI * patch.baseFreq * 0.45 * t).toFloat() * 0.25f + sin(2.0 * PI * patch.baseFreq * 0.75 * t).toFloat() * 0.2f
                     val hp = raw - lpState; lpState += 0.6f * (raw - lpState)
                     (hp * 0.65f + metallic) * exp((if (patch.synthType == SynthType.HIHAT_OPEN) -3.5f else -9.0f) * progress) * 0.6f
                 }
                 SynthType.SHAKER -> {
-                    val raw = rng.nextFloat() * 2f - 1f
-                    val hp = raw - lpState; lpState += 0.45f * (raw - lpState)
+                    val raw = rng.nextFloat() * 2f - 1f; val hp = raw - lpState; lpState += 0.45f * (raw - lpState)
                     hp * sin(PI * progress).toFloat() * exp(-2.5f * progress) * 0.65f
                 }
                 SynthType.CLAP -> {
@@ -88,29 +96,51 @@ object SoundSynthesizer {
                     (raw - lpState * 0.4f) * burst * 0.7f
                 }
                 SynthType.TOM_PERC, SynthType.DARBUKA_DUM, SynthType.DARBUKA_TEK -> {
-                    val drop = when (patch.synthType) {
-                        SynthType.DARBUKA_DUM -> 120f * exp(-24f * t)
-                        SynthType.DARBUKA_TEK -> 240f * exp(-42f * t)
-                        else -> 95f * exp(-20f * t)
-                    }
+                    val drop = when (patch.synthType) { SynthType.DARBUKA_DUM -> 120f * exp(-24f * t); SynthType.DARBUKA_TEK -> 240f * exp(-42f * t); else -> 95f * exp(-20f * t) }
                     phase += 2.0 * PI * (patch.baseFreq + drop) / SAMPLE_RATE
                     val slap = if (patch.synthType == SynthType.DARBUKA_TEK) (rng.nextFloat() * 2f - 1f) * exp(-26f * progress) * 0.35f else 0f
-                    val tone = sin(phase).toFloat() + 0.25f * sin(phase * 1.58).toFloat()
-                    tanh((tone * exp(-5.5f * progress) + slap).toDouble()).toFloat() * 0.85f
+                    tanh(((sin(phase).toFloat() + 0.25f * sin(phase * 1.58).toFloat()) * exp(-5.5f * progress) + slap).toDouble()).toFloat() * 0.85f
                 }
-                SynthType.COWBELL_PHONK -> {
-                    phase += 2.0 * PI * 540.0 / SAMPLE_RATE; phase2 += 2.0 * PI * 800.0 / SAMPLE_RATE
-                    val sq1 = if (sin(phase) >= 0.0) 0.5f else -0.5f
-                    val sq2 = if (sin(phase2) >= 0.0) 0.5f else -0.5f
-                    lpState += 0.32f * ((sq1 + sq2) * 0.6f - lpState)
-                    lpState * exp(-7.5f * progress) * 0.75f
+                SynthType.COWBELL_808 -> {
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.48) / SAMPLE_RATE
+                    val sq = ((if (sin(phase) >= 0.0) 0.5f else -0.5f) + (if (sin(phase2) >= 0.0) 0.5f else -0.5f)) * 0.65f
+                    lpState += 0.35f * (sq - lpState); tanh((lpState * exp(-7.2f * progress) * 1.5f).toDouble()).toFloat() * 0.82f
                 }
-                SynthType.BASS_SUB, SynthType.BASS_REESE -> {
-                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.008f) / SAMPLE_RATE
-                    val raw = if (patch.synthType == SynthType.BASS_SUB) sin(phase).toFloat() + 0.22f * sin(phase * 2.0).toFloat()
-                    else ((((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f) + (((phase2 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f)) * 0.5f
-                    lpState += (0.12f + patch.tone * 0.2f) * (raw - lpState)
-                    lpState * (t / 0.008f).coerceAtMost(1f) * env * 0.85f
+                SynthType.COWBELL_DRIFT -> {
+                    val glide = 1f + 0.24f * exp(-18f * t)
+                    phase += 2.0 * PI * patch.baseFreq * glide / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.5 * glide) / SAMPLE_RATE
+                    val sq = ((if (sin(phase) >= 0.0) 0.6f else -0.6f) + sin(phase2).toFloat() * 0.45f)
+                    tanh((sq * exp(-5.8f * progress) * 1.6f).toDouble()).toFloat() * 0.8f
+                }
+                SynthType.BELL_FM_DARK -> {
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
+                    val mod = sin(phase * 2.41).toFloat() * exp(-8f * progress) * 2.2f
+                    val sub = sin(phase * 0.5).toFloat() * 0.35f
+                    (sin(phase + mod).toFloat() * 0.7f + sub) * exp(-4.2f * progress) * 0.82f
+                }
+                SynthType.BELL_CHORUS -> {
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
+                    phase2 += 2.0 * PI * (patch.baseFreq * 1.009) / SAMPLE_RATE
+                    phase3 += 2.0 * PI * (patch.baseFreq * 1.5) / SAMPLE_RATE
+                    val mix = (sin(phase).toFloat() + sin(phase2).toFloat() + sin(phase3).toFloat() * 0.45f) / 2.2f
+                    lpState += 0.4f * (mix - lpState); lpState * exp(-3.2f * progress) * 0.82f
+                }
+                SynthType.BELL_METALLIC_ARP -> {
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
+                    val ping = sin(phase * 3.5).toFloat() * exp(-16f * progress) * 0.45f
+                    (sin(phase + ping).toFloat()) * (t / 0.003f).coerceAtMost(1f) * exp(-6.0f * progress) * 0.8f
+                }
+                SynthType.BASS_SUB, SynthType.BASS_REESE, SynthType.BASS_PLUCK, SynthType.BASS_FM_GROWLER -> {
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.008) / SAMPLE_RATE
+                    val raw = when (patch.synthType) {
+                        SynthType.BASS_SUB -> sin(phase).toFloat() + 0.22f * sin(phase * 2.0).toFloat()
+                        SynthType.BASS_PLUCK -> sin(phase).toFloat() * 0.65f + (if (sin(phase * 2.0) >= 0.0) 0.3f else -0.3f) * exp(-11f * progress)
+                        SynthType.BASS_FM_GROWLER -> tanh((sin(phase + sin(phase * 3.0).toFloat() * 2.4f * (1f - progress * 0.4f)) * 1.8).toFloat().toDouble()).toFloat()
+                        else -> ((((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f) + (((phase2 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f)) * 0.5f
+                    }
+                    val dec = if (patch.synthType == SynthType.BASS_PLUCK) -7.5f else -4.2f
+                    lpState += (0.14f + patch.tone * 0.24f) * (raw - lpState)
+                    lpState * (t / 0.006f).coerceAtMost(1f) * exp(dec * progress) * 0.86f
                 }
                 SynthType.BASS_ACID -> {
                     phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
@@ -122,22 +152,17 @@ object SoundSynthesizer {
                     tanh((svfLp * 1.35f).toDouble()).toFloat() * (t / 0.005f).coerceAtMost(1f) * env * 0.85f
                 }
                 SynthType.SYNTH_SAW, SynthType.SYNTH_WARM -> {
-                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.5f) / SAMPLE_RATE
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.5) / SAMPLE_RATE
                     val osc1 = if (patch.synthType == SynthType.SYNTH_SAW) ((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f else sin(phase).toFloat() * 0.7f
                     lpState += (0.15f + patch.tone * 0.35f) * ((osc1 + sin(phase2).toFloat() * 0.35f) - lpState)
                     lpState * (t / 0.02f).coerceAtMost(1f) * exp(-2.6f * progress) * 0.65f
                 }
                 SynthType.SYNTH_SUPERSAW, SynthType.STRINGS_ENSEMBLE -> {
-                    val isStrings = patch.synthType == SynthType.STRINGS_ENSEMBLE
-                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
-                    phase2 += 2.0 * PI * (patch.baseFreq * 1.007f) / SAMPLE_RATE
-                    phase3 += 2.0 * PI * (patch.baseFreq * 0.993f) / SAMPLE_RATE
-                    val s1 = ((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f
-                    val s2 = ((phase2 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f
-                    val s3 = ((phase3 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f
-                    lpState += (if (isStrings) 0.14f else 0.34f) * ((s1 + s2 + s3) / 3f - lpState)
-                    val atk = (t / (if (isStrings) 0.09f else 0.015f)).coerceAtMost(1f)
-                    lpState * atk * exp(-2.1f * progress) * 0.72f
+                    val isStr = patch.synthType == SynthType.STRINGS_ENSEMBLE
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.007) / SAMPLE_RATE; phase3 += 2.0 * PI * (patch.baseFreq * 0.993) / SAMPLE_RATE
+                    val s = (((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f) + (((phase2 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f) + (((phase3 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f)
+                    lpState += (if (isStr) 0.14f else 0.34f) * (s / 3f - lpState)
+                    lpState * (t / (if (isStr) 0.09f else 0.015f)).coerceAtMost(1f) * exp(-2.1f * progress) * 0.72f
                 }
                 SynthType.EP_RHODES -> {
                     phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
@@ -146,11 +171,19 @@ object SoundSynthesizer {
                     tanh(((warm + tine) * (t / 0.008f).coerceAtMost(1f) * exp(-2.4f * progress)).toDouble()).toFloat() * 0.8f
                 }
                 SynthType.BRASS_CINEMATIC -> {
-                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 0.5f) / SAMPLE_RATE
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 0.5) / SAMPLE_RATE
                     val saw = (((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f) * 0.65f + sin(phase2).toFloat() * 0.45f
-                    val alpha = (0.08f + (t / 0.12f).coerceAtMost(1f) * 0.38f)
-                    lpState += alpha * (saw - lpState)
+                    lpState += (0.08f + (t / 0.12f).coerceAtMost(1f) * 0.38f) * (saw - lpState)
                     lpState * (t / 0.05f).coerceAtMost(1f) * exp(-1.9f * progress) * 0.8f
+                }
+                SynthType.CHOIR_PAD -> {
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 1.004) / SAMPLE_RATE
+                    val saw = ((((phase / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f) + (((phase2 / (2.0 * PI)) % 1.0).toFloat() * 2f - 1f)) * 0.5f
+                    val f1 = (2f * sin(PI * 720.0 / SAMPLE_RATE).toFloat()).coerceIn(0.02f, 0.5f)
+                    val f2 = (2f * sin(PI * 1240.0 / SAMPLE_RATE).toFloat()).coerceIn(0.02f, 0.5f)
+                    svfBp = (svfBp + f1 * (saw - svfLp - 0.35f * svfBp)).coerceIn(-2f, 2f); svfLp = (svfLp + f1 * svfBp).coerceIn(-2f, 2f)
+                    f2Bp = (f2Bp + f2 * (saw - f2Lp - 0.4f * f2Bp)).coerceIn(-2f, 2f); f2Lp = (f2Lp + f2 * f2Bp).coerceIn(-2f, 2f)
+                    ((svfBp * 0.7f + f2Bp * 0.5f) * (t / 0.1f).coerceAtMost(1f) * sin(PI * progress).toFloat()).coerceIn(-1f, 1f) * 0.85f
                 }
                 SynthType.PLUCK_BELL, SynthType.ARP_CHIP, SynthType.MARIMBA_FM -> {
                     phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE
@@ -163,10 +196,8 @@ object SoundSynthesizer {
                 }
                 SynthType.PLUCK_GUITAR, SynthType.OUD_PLUCK -> {
                     val nextIdx = (ksIdx + 1) % ksPeriod
-                    val damp = if (patch.synthType == SynthType.OUD_PLUCK) 0.992f else 0.995f
-                    val avg = 0.5f * (ksBuf[ksIdx] + ksBuf[nextIdx]) * damp
-                    ksBuf[ksIdx] = avg; ksIdx = nextIdx
-                    avg * exp(-1.5f * progress) * 0.9f
+                    val avg = 0.5f * (ksBuf[ksIdx] + ksBuf[nextIdx]) * (if (patch.synthType == SynthType.OUD_PLUCK) 0.992f else 0.995f)
+                    ksBuf[ksIdx] = avg; ksIdx = nextIdx; avg * exp(-1.5f * progress) * 0.9f
                 }
                 SynthType.FX_RISER -> {
                     phase += 2.0 * PI * (180f + progress * 1400f) / SAMPLE_RATE
@@ -174,7 +205,7 @@ object SoundSynthesizer {
                 }
                 SynthType.FX_VINYL -> ((if (rng.nextFloat() > 0.996f) (rng.nextFloat() * 2f - 1f) * 0.7f else 0f) + (rng.nextFloat() * 2f - 1f) * 0.08f) * (1f - progress * 0.5f)
                 SynthType.FX_CINEMATIC -> {
-                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 0.5f) / SAMPLE_RATE
+                    phase += 2.0 * PI * patch.baseFreq / SAMPLE_RATE; phase2 += 2.0 * PI * (patch.baseFreq * 0.5) / SAMPLE_RATE
                     (sin(phase).toFloat() * 0.5f + sin(phase2).toFloat() * 0.5f) * sin(PI * progress).toFloat() * 0.75f
                 }
             }

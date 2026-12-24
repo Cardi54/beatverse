@@ -5,12 +5,11 @@ import android.os.Build
 import com.beatverse.app.data.PresetLibrary
 import com.beatverse.app.domain.model.BeatPattern
 import com.beatverse.app.domain.model.BeatProject
+import com.beatverse.app.domain.model.MusicGenre
 import kotlinx.coroutines.flow.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.tanh
+import kotlin.math.*
 
 data class AudioTelemetry(
     val isPlaying: Boolean = false, val currentStep: Int = 0, val activePatternIndex: Int = 0,
@@ -37,7 +36,6 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     private val delayBufferR = FloatArray(26460)
     private var delayWritePos = 0
 
-    // DJ Stutter & Tape Stop ring buffers
     private val fxRingSize = 16384
     private val fxRingL = FloatArray(fxRingSize)
     private val fxRingR = FloatArray(fxRingSize)
@@ -60,10 +58,11 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     @Volatile private var djFilterX = 0.5f
     @Volatile private var djStutterY = 0.0f
     @Volatile private var djTapeStop = false
-    @Volatile private var sidechainEnv = 1f
-    @Volatile private var lpL = 0f; @Volatile private var lpR = 0f
-    @Volatile private var hpPrevInL = 0f; @Volatile private var hpPrevInR = 0f
-    @Volatile private var hpOutL = 0f; @Volatile private var hpOutR = 0f
+    private var smoothDjX = 0.5f
+    private var smoothDjY = 0f
+    private var sidechainEnv = 1f
+    private var djLpL = 0f; private var djBpL = 0f
+    private var djLpR = 0f; private var djBpR = 0f
 
     @Volatile private var loopEnabled = true
     @Volatile private var lowLatencyMode = initialLowLatency
@@ -81,7 +80,12 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     private var renderThread: Thread? = null
 
     init {
-        PresetLibrary.allPatches.forEach { buffers[it.id] = SoundSynthesizer.generatePatchBuffer(it) }
+        PresetLibrary.patchesForGenre(MusicGenre.LO_FI).forEach { buffers[it.id] = SoundSynthesizer.generatePatchBuffer(it) }
+        thread(start = true, name = "RitmixaPatchPreload") {
+            PresetLibrary.allPatches.forEach { p ->
+                if (!buffers.containsKey(p.id)) buffers[p.id] = SoundSynthesizer.generatePatchBuffer(p)
+            }
+        }
         startAudioThread()
     }
 
@@ -100,7 +104,7 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
 
     private fun startAudioThread() {
         audioTrack = buildAudioTrack()
-        renderThread = thread(start = true, name = "BeatVerseStereoAudio", priority = Thread.MAX_PRIORITY) {
+        renderThread = thread(start = true, name = "RitmixaStereoAudio", priority = Thread.MAX_PRIORITY) {
             val chunkSize = 512
             val pcmOut = ShortArray(chunkSize * 2)
             var tick = 0
@@ -108,7 +112,6 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                 if (restartRequested) { restartRequested = false; audioTrack?.run { stop(); release() }; audioTrack = buildAudioTrack() }
                 val baseStep = (sampleRate * 60.0) / (bpm.coerceIn(50, 200) * 4.0)
                 val delaySamples = (baseStep * 3.0).toInt().coerceIn(3000, delayBufferL.size - 1)
-                val stutterLen = (if (djStutterY > 0.78f) baseStep * 0.5 else baseStep).toInt().coerceIn(1400, fxRingSize - 1)
                 var bassSum = 0f; var highSum = 0f; var peak = 0f
 
                 for (i in 0 until chunkSize) {
@@ -129,6 +132,9 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                     }
 
                     sidechainEnv += (1f - sidechainEnv) * 0.00022f
+                    smoothDjX += (djFilterX - smoothDjX) * 0.01f
+                    smoothDjY += (djStutterY - smoothDjY) * 0.01f
+
                     var dryL = 0f; var dryR = 0f; var wetL = 0f; var wetR = 0f
                     synchronized(voiceLock) {
                         for (v in voices) {
@@ -148,24 +154,30 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                         }
                     }
 
+                    val effEcho = if (djFxActive) (echoMix + smoothDjY * 0.75f).coerceIn(0f, 0.85f) else echoMix
                     val readPos = (delayWritePos - delaySamples + delayBufferL.size) % delayBufferL.size
                     val delL = delayBufferL[readPos]; val delR = delayBufferR[readPos]
-                    delayBufferL[delayWritePos] = (wetL + delR * 0.36f).coerceIn(-1f, 1f)
-                    delayBufferR[delayWritePos] = (wetR + delL * 0.36f).coerceIn(-1f, 1f)
+                    delayBufferL[delayWritePos] = (wetL + delR * 0.42f).coerceIn(-1f, 1f)
+                    delayBufferR[delayWritePos] = (wetR + delL * 0.42f).coerceIn(-1f, 1f)
                     delayWritePos = (delayWritePos + 1) % delayBufferL.size
 
-                    var outL = dryL + delL * echoMix
-                    var outR = dryR + delR * echoMix
+                    var outL = dryL + delL * effEcho
+                    var outR = dryR + delR * effEcho
 
-                    // DJ Stutter & Tape Stop yakalama/oynatma
-                    val stutterOn = djFxActive && djStutterY > 0.55f
+                    // 3 kademeli anlık Beat Repeat + Tape Stop
+                    val stutterLen = when {
+                        smoothDjY > 0.86f -> (baseStep * 0.5).toInt()
+                        smoothDjY > 0.68f -> baseStep.toInt()
+                        else -> (baseStep * 2.0).toInt()
+                    }.coerceIn(1200, fxRingSize - 1)
+                    val stutterOn = djFxActive && smoothDjY > 0.40f
+
                     if (djTapeStop) {
                         if (!tapeActivePrev) { tapeReadFloat = fxWritePos.toFloat(); tapeSpeed = 1f }
                         tapeActivePrev = true
                         val idx = ((tapeReadFloat.toInt() % fxRingSize) + fxRingSize) % fxRingSize
                         outL = fxRingL[idx] * tapeSpeed; outR = fxRingR[idx] * tapeSpeed
-                        tapeReadFloat += tapeSpeed
-                        tapeSpeed = (tapeSpeed - 0.000045f).coerceAtLeast(0.04f)
+                        tapeReadFloat += tapeSpeed; tapeSpeed = (tapeSpeed - 0.000045f).coerceAtLeast(0.04f)
                     } else {
                         tapeActivePrev = false
                         if (stutterOn) {
@@ -181,26 +193,31 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
                         }
                     }
 
-                    // DJ XY Filter Sweep
+                    // Süper hassas 2-Kutuplu Rezonanslı SVF DJ Filtre (Logaritmik)
                     if (djFxActive) {
-                        if (djFilterX < 0.45f) {
-                            val alpha = (0.025f + (djFilterX / 0.45f) * 0.65f).coerceIn(0.02f, 0.9f)
-                            lpL += alpha * (outL - lpL); lpR += alpha * (outR - lpR)
-                            outL = lpL; outR = lpR
-                        } else if (djFilterX > 0.55f) {
-                            val hpAlpha = 0.85f + ((djFilterX - 0.55f) / 0.45f) * 0.13f
-                            hpOutL = hpAlpha * (hpOutL + outL - hpPrevInL); hpPrevInL = outL; outL = hpOutL
-                            hpOutR = hpAlpha * (hpOutR + outR - hpPrevInR); hpPrevInR = outR; outR = hpOutR
+                        if (smoothDjX < 0.48f) {
+                            val t = (smoothDjX / 0.48f).coerceIn(0f, 1f)
+                            val cutoff = 160f * 87.5f.pow(t)
+                            val f = (2f * sin(PI * cutoff / sampleRate).toFloat()).coerceIn(0.01f, 0.72f)
+                            val hpL = outL - djLpL - 0.55f * djBpL
+                            djBpL = (djBpL + f * hpL).coerceIn(-2f, 2f); djLpL = (djLpL + f * djBpL).coerceIn(-2f, 2f); outL = djLpL
+                            val hpR = outR - djLpR - 0.55f * djBpR
+                            djBpR = (djBpR + f * hpR).coerceIn(-2f, 2f); djLpR = (djLpR + f * djBpR).coerceIn(-2f, 2f); outR = djLpR
+                        } else if (smoothDjX > 0.52f) {
+                            val t = ((smoothDjX - 0.52f) / 0.48f).coerceIn(0f, 1f)
+                            val cutoff = 50f * 84f.pow(t)
+                            val f = (2f * sin(PI * cutoff / sampleRate).toFloat()).coerceIn(0.01f, 0.65f)
+                            val hpL = outL - djLpL - 0.55f * djBpL
+                            djBpL = (djBpL + f * hpL).coerceIn(-2f, 2f); djLpL = (djLpL + f * djBpL).coerceIn(-2f, 2f); outL = hpL
+                            val hpR = outR - djLpR - 0.55f * djBpR
+                            djBpR = (djBpR + f * hpR).coerceIn(-2f, 2f); djLpR = (djLpR + f * djBpR).coerceIn(-2f, 2f); outR = hpR
                         }
+                    } else {
+                        djLpL = outL; djLpR = outR; djBpL = 0f; djBpR = 0f
                     }
 
-                    // Lo-Fi Tape Warmth + Master Limiting
-                    if (tapeWarmth > 0.01f) {
-                        outL += tapeWarmth * 0.18f * outL * outL
-                        outR += tapeWarmth * 0.18f * outR * outR
-                    }
-                    outL = tanh(outL.toDouble()).toFloat()
-                    outR = tanh(outR.toDouble()).toFloat()
+                    if (tapeWarmth > 0.01f) { outL += tapeWarmth * 0.18f * outL * outL; outR += tapeWarmth * 0.18f * outR * outR }
+                    outL = tanh(outL.toDouble()).toFloat(); outR = tanh(outR.toDouble()).toFloat()
 
                     peak = max(peak, max(abs(outL), abs(outR)))
                     pcmOut[i * 2] = (outL * 32767f).toInt().coerceIn(-32768, 32767).toShort()
@@ -226,16 +243,16 @@ class BeatAudioEngine(initialLowLatency: Boolean = true) {
     fun setCustomBuffer(patchId: String, buf: FloatArray) { buffers[patchId] = buf }
 
     fun triggerOneShot(patchId: String, volume: Float = 0.9f) {
-        val buf = buffers[patchId] ?: return
+        val buf = buffers[patchId] ?: SoundSynthesizer.generatePatchBuffer(PresetLibrary.findPatch(patchId)).also { buffers[patchId] = it }
         val isKick = patchId.contains("kick")
         if (isKick && sidechainPump > 0.02f) sidechainEnv = (1f - sidechainPump * 0.72f).coerceIn(0.25f, 1f)
         val isBass = isKick || patchId.contains("bass")
         val pan = when {
             isBass || patchId.contains("snare") -> 0f; patchId.contains("clap") -> -0.25f
-            patchId.contains("hh") -> 0.35f; patchId.contains("synth") -> -0.30f
-            patchId.contains("pluck") -> 0.30f; patchId.startsWith("mic_") -> 0f; else -> -0.15f
+            patchId.contains("hh") || patchId.contains("shaker") -> 0.35f; patchId.contains("synth") || patchId.contains("lead1") -> -0.30f
+            patchId.contains("pluck") || patchId.contains("bell") || patchId.contains("lead2") -> 0.30f; patchId.startsWith("mic_") -> 0f; else -> -0.15f
         }
-        val echoSend = when { isBass || patchId.contains("hh") -> 0f; patchId.contains("snare") || patchId.contains("clap") -> 0.35f; else -> 0.85f }
+        val echoSend = when { isBass || patchId.contains("hh") || patchId.contains("shaker") -> 0f; patchId.contains("snare") || patchId.contains("clap") -> 0.35f; else -> 0.85f }
         synchronized(voiceLock) {
             val target = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.position } ?: voices[0]
             target.buffer = buf; target.position = 0; target.gain = volume; target.pan = pan

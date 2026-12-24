@@ -9,19 +9,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BeatVerseFullSuiteTest {
-    @Test fun all_168_synthesized_patches_are_valid() {
-        assertEquals(168, PresetLibrary.allPatches.size)
+    @Test fun all_224_unique_patches_synthesize_cleanly() {
+        assertEquals(224, PresetLibrary.allPatches.size)
+        assertEquals(224, PresetLibrary.allPatches.map { it.id }.toSet().size)
         PresetLibrary.allPatches.forEach { p ->
             val buf = SoundSynthesizer.generatePatchBuffer(p)
-            assertTrue("${p.id} gecersiz", buf.isNotEmpty() && buf.all { !it.isNaN() && it in -1f..1f })
+            assertTrue("${p.id} bos", buf.isNotEmpty() && buf.all { !it.isNaN() && it in -1f..1f })
         }
     }
-    @Test fun smart_chord_and_scale_buffers_synthesize_cleanly() {
+    @Test fun phonk_has_at_least_5_distinct_bell_patches() {
+        val phonkBells = PresetLibrary.patchesForGenre(MusicGenre.PHONK).filter { it.id.contains("bell") }
+        assertTrue(phonkBells.size >= 5)
+        assertEquals(phonkBells.size, phonkBells.map { it.synthType }.toSet().size)
+    }
+    @Test fun smart_groove_composer_builds_16_step_musical_patterns() {
         MusicGenre.entries.forEach { g ->
-            for (i in 0..11) {
-                val buf = SoundSynthesizer.generateScaleNoteBuffer(g.rootMidiHz, i)
-                assertTrue(buf.isNotEmpty() && buf.all { !it.isNaN() && it in -1f..1f })
-            }
+            val pat = PresetLibrary.composeSmartGroove(g, "B", 123L)
+            assertEquals(8, pat.tracks.size)
+            assertEquals(16, pat.melodySteps.size)
+            assertTrue(pat.tracks.any { it.steps.any { s -> s } })
         }
     }
     @Test fun project_mapper_preserves_abcd_patterns_and_fx() {
