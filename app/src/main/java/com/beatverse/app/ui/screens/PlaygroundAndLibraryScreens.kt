@@ -138,7 +138,7 @@ fun MusicLibraryScreen(onPreviewPatch: (SoundPatch) -> Unit, onAssignPatch: (Sou
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(s.libraryTitle, style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    if (s.lang == AppLang.EN) "14 genres • 224 unique royalty-free DSP sounds" else "14 müzik türü • 224 benzersiz telifsiz CC0 DSP sesi",
+                    if (s.lang == AppLang.EN) "14 genres • 238 unique royalty-free DSP sounds" else "14 müzik türü • 238 benzersiz telifsiz CC0 DSP sesi",
                     style = MaterialTheme.typography.bodyMedium, color = TextSecondary
                 )
             }

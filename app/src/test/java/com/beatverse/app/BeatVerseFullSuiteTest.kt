@@ -9,9 +9,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BeatVerseFullSuiteTest {
-    @Test fun all_224_unique_patches_synthesize_cleanly() {
-        assertEquals(224, PresetLibrary.allPatches.size)
-        assertEquals(224, PresetLibrary.allPatches.map { it.id }.toSet().size)
+    @Test fun all_238_unique_patches_synthesize_cleanly() {
+        assertEquals(238, PresetLibrary.allPatches.size)
+        assertEquals(238, PresetLibrary.allPatches.map { it.id }.toSet().size)
         PresetLibrary.allPatches.forEach { p ->
             val buf = SoundSynthesizer.generatePatchBuffer(p)
             assertTrue("${p.id} bos", buf.isNotEmpty() && buf.all { !it.isNaN() && it in -1f..1f })
