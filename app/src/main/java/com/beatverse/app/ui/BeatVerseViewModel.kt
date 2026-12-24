@@ -190,8 +190,17 @@ class BeatVerseViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun applyPlaygroundPreset(preset: PlaygroundPreset) {
         _selectedPlaygroundPresets.update { it + (preset.layerCategory to preset.id) }
+        val targetRoles = when (preset.layerCategory) {
+            "Davul" -> setOf(InstrumentRole.KICK, InstrumentRole.SNARE, InstrumentRole.HI_HAT, InstrumentRole.CLAP)
+            "Bass" -> setOf(InstrumentRole.BASS)
+            "Melodi" -> setOf(InstrumentRole.SYNTH, InstrumentRole.PLUCK)
+            else -> setOf(InstrumentRole.FX)
+        }
         _currentProject.update { p -> p.withUpdatedActiveTracks { tracks ->
-            tracks.map { t -> t.copy(steps = preset.stepsByRole[t.role] ?: t.steps, patchId = preset.patchByRole[t.role] ?: t.patchId, muted = false) }
+            tracks.map { t ->
+                if (t.role in targetRoles) t.copy(steps = preset.stepsByRole[t.role] ?: t.steps, patchId = preset.patchByRole[t.role] ?: t.patchId, muted = false)
+                else t
+            }
         }.copy(genre = preset.genre) }
         syncEngine(); repo.recordGenreExplored(preset.genre); if (!telemetry.value.isPlaying) audioEngine.play()
     }
